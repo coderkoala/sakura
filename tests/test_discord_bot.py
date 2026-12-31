@@ -34,7 +34,7 @@ def load(name):
 
 def clock_is(clock):
     """Another `datetime` in every part of the bot that asks for the time on Discord."""
-    parts = [sys.modules[name] for name in ("newyear", "newsroom", "hideout", "together", "alarms", "talking", "bot")]
+    parts = [sys.modules[name] for name in ("newyear", "newsroom", "hideout", "slowly", "together", "alarms", "talking", "bot")]
     several = contextlib.ExitStack()
     for part in parts:
         if hasattr(part, "datetime"):
@@ -56,6 +56,7 @@ post = load("post")
 gnome, museum, crosses = load("gnome"), load("museum"), load("crosses")
 holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
+jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
@@ -232,7 +233,7 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
-        for name in ("widgets", "newyear", "newsroom", "hideout", "together"):
+        for name in ("widgets", "newyear", "newsroom", "hideout", "slowly", "together"):
             load(name)
         load("petals")
         load("twenty")
@@ -1312,7 +1313,7 @@ class BotTests(Here):
             seen.append(("edited", content))
 
         async def send(words=None, **_more):
-            seen.append(("said", words in (*self.talking.MOMENT, *self.talking.MOMENT_PLAIN)))
+            seen.append(("said", words in (*self.talking.MOMENT, *self.talking.MOMENT_PLAIN, *drawing.PAINTS)))
             return SimpleNamespace(edit=edit, delete=mock.AsyncMock(side_effect=lambda: seen.append(("deleted", ""))))
 
         async def reply(words=None, **_more):
@@ -1502,7 +1503,20 @@ class BotTests(Here):
             what a day
             I'm back
             what should I cook tonight
-            happy birthday"""
+            happy birthday
+            put the cookies in the jar
+            how do I open a jar
+            the jar is empty
+            a jar of honey
+            that was a good moment
+            it is a grey day
+            an island in Greece
+            which island is the biggest
+            let's go to an island
+            I live on the island of Crete
+            forget the name of the actor
+            draw a conclusion
+            can you paint my room"""
         everyday = [each.strip() for each in f"{everyday}\n{world}".splitlines()]
         self.assertGreaterEqual(len(everyday), 60)
         for who in (FRIEND, OWNER):
@@ -1520,6 +1534,112 @@ class BotTests(Here):
             with self.subTest(text, thing=True):
                 self.assertEqual(self.means(text, FRIEND, server), "about_twenty_questions")
 
+    def in_garden(self, text, who=FRIEND):
+        return self.say(text, who, guild=SimpleNamespace(id=9, name="Garden", get_member=lambda who: None), mentions=[self.bot.user])
+
+    def test_the_jar(self):
+        self.knows("x")
+        self.assertIn("server", self.say("open the jar", FRIEND)[0], "not in direct messages")
+        self.assertIn("very hopeful", self.in_garden("open the jar")[0])
+        self.assertIn("The first one", self.in_garden("for the jar: *Tom* made soup for all of us")[0])
+        self.assertEqual(self.bot.jar.kept["9"]["moments"][0]["text"], "*Tom* made soup for all of us")
+        for text, said in (("my grandma died", "hold"), ("he is so fat, it was great", "Not into this jar")):
+            self.assertIn(said, self.in_garden(f"for the jar: {text}")[0])
+        self.assertEqual(len(self.bot.jar.kept["9"]["moments"]), 1)
+        with mock.patch.object(self.bot, "say", mock.AsyncMock(return_value=None)) as aloud:
+            [said] = self.in_garden("open the jar vm", OWNER)
+        self.assertIn(r"\*Tom\* made soup", said)
+        self.assertIn(f"name{FRIEND % 10}", said)
+        self.assertEqual(aloud.await_args.args[1], f"*Tom* made soup for all of us\nFrom name{FRIEND % 10}.")
+        self.assertIn("made soup", self.in_garden("such a grey day")[0])
+        self.in_garden("a good moment: the sun came out", OWNER)
+        self.assertIn("only do who put it in", self.in_garden("take that out of the jar")[0])
+        self.assertIn("It is out", self.in_garden("take that out of the jar", OWNER)[0])
+        self.assertIn("Which one", self.in_garden("take that out of the jar", OWNER)[0])
+        for text in ("we danced", "we sang"):
+            self.in_garden(f"for the jar: {text}")
+        self.assertEqual(self.in_garden("for the jar: one more"), [jar.FULL])
+        self.in_garden("for the jar: tea in the rain", OWNER)
+        self.in_garden("forget me")
+        self.assertEqual([each["who"] for each in self.bot.jar.kept["9"]["moments"]], [OWNER])
+
+    def test_the_island_from_the_first_step(self):
+        bot, day = self.bot, datetime.now().date()
+
+        def go(who, field, name):
+            async def all_of_it():
+                done, call = self.pressing(who, "island:way", [field])
+                await bot.on_interaction(call)
+                if done[0][0] != "send_modal":
+                    return done[0]
+                said, sent = self.pressing(who)
+                await done[0][1].then(sent, name)
+                return said[0]
+            return asyncio.run(all_of_it())
+
+        self.assertIn("server", self.say("the island", FRIEND)[0])
+        self.assertIn("Our island", self.in_garden("the island")[0])
+        self.assertEqual(bot.island.kept, {}, "only looking writes nothing")
+        for name in ("x", "https://a.b", "fat Tom"):
+            self.assertIn("not go onto a map", go(FRIEND, "2,2", name)[1])
+        kind, words, hidden = go(FRIEND, "2,2", "The *Soup* Bay")
+        self.assertFalse(hidden)
+        self.assertIn(r"\*Soup\* Bay", words)
+        self.assertIn("1 of 35", words)
+        self.assertEqual(go(FRIEND, "2,1", "Second"), ("send_message", island.WENT, True))
+        self.assertEqual(go(OWNER, "2,2", "Mine"), ("send_message", island.TAKEN, True))
+        self.assertEqual(go(OWNER, "9,9", "Mine"), ("send_message", island.TAKEN, True))
+        self.assertIn("you can see", go(OWNER, "2,1", "Tea Hill")[1])
+        self.assertIn("who gave the name", self.in_garden("forget the name Tea Hill")[0])
+        self.assertIn("Gone from the map", self.in_garden("forget the name The *Soup* Bay", OWNER)[0])
+        self.assertIn("without a name", self.in_garden("the island")[0])
+        self.in_garden("forget me")
+        self.assertEqual([each["who"] for each in bot.island.at(9)["fields"].values()], [0, 0, OWNER])
+        self.assertEqual(bot.island.at(9)["went"], {str(OWNER): day.isoformat()})
+
+    def test_what_she_says_about_pictures(self):
+        anywhere, drawn = self.bot.anywhere, []
+        picture = self.folder / "hill.png"
+        picture.write_bytes(b"x")
+        self.connected(None)
+        side = self.bot.assistant
+        side.without_the_known = lambda words, portraits: words.replace("Mira", "a figure")
+        side.draw = lambda words, shape: drawn.append(words) or picture
+        judge = mock.AsyncMock(return_value=("FINE", ""))
+
+        def draw(words):
+            done, call = self.pressing(OWNER)
+            with mock.patch.object(anywhere, "quick", judge):
+                asyncio.run(anywhere.draw(call, words, "square"))
+            return [(kind, said, hidden) for kind, said, hidden in done if kind != "defer"]
+
+        first, last = draw("a hill")
+        self.assertIn(first[1], drawing.PAINTS)
+        self.assertIn("a hill", last[1])
+        for words in ("my boss as a pig", "a naked elf", "me on a horse", "a corpse"):
+            [(kind, said, hidden)] = draw(words)
+            self.assertEqual((kind, hidden), ("send_message", True), words)
+            self.assertTrue(any(each in said or each[0].upper() + each[1:] in said for each in drawing.OFFERS), "with an offer")
+        judge.return_value = ("REAL", "")
+        self.assertEqual(len(draw("messi with a cup")), 1)
+        judge.return_value = ("", "busy")
+        self.assertIn("could not make sure", draw("Bob Miller asleep")[0][1])
+        self.assertEqual(drawn, ["a hill"])
+        self.assertEqual(len(draw("Mira in the rain")), 2, "the owner's own figure")
+        judge.return_value = ("FINE", "")
+        for error, said in (("the paint program is not installed", "install-paint.sh"), ("another picture is being drawn", "One picture at a time"), ("only 200 MB of memory are free", "no room"), ("/home/x: strange thing", "slid off")):
+            side.draw = mock.Mock(side_effect=RuntimeError(error))
+            words = draw("a fox")[-1][1]
+            self.assertIn(said, words)
+            self.assertNotIn("/home", words)
+            self.assertIn("🦊", words, "stamps in its place")
+        with mock.patch.object(anywhere, "quick", judge):
+            self.assertEqual(self.in_garden("draw a hill", OWNER), [drawing.IN_A_SERVER])
+        with mock.patch.object(self.bot, "ask_model", mock.AsyncMock(side_effect=AssertionError)):
+            self.assertIn("🦊", self.in_garden("draw me a fox at night")[0])
+            self.assertIn("stamp", self.in_garden("draw a tax return")[0])
+            self.assertNotIn("🟩", self.in_garden("draw my sister")[0])
+
     def test_what_she_plays_is_still_found(self):
         self.january(datetime(2027, 1, 3, 12))
         server = SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)
@@ -1527,6 +1647,8 @@ class BotTests(Here):
             "about_the_tree": ("water the tree", "how is our tree?", "I feel better now. Water the tree"),
             "about_the_gnome": ("where is the gnome?", "Bertil"),
             "about_the_museum": ("my excuse: the bus was a swan", "the excuse museum", "show us the museum", "where is the museum of excuses", "the excuses"),
+            "about_the_jar": ("for the jar: we laughed all evening", "a good moment: the sun came out", "open the jar", "the jar of good moments", "take that out of the jar"),
+            "about_the_island": ("the island", "show us our island", "map of the island", "let's explore the island"),
             "about_the_crosses": ("noughts and crosses", "let's play tic tac toe"),
             "about_today": ("what are we celebrating today?", "what holiday is it"),
             "about_the_year": ("happy new year",),
@@ -1577,7 +1699,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 14, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 16, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -2238,7 +2360,7 @@ class BotTests(Here):
         self.assertEqual(press(FRIEND), [("Only my person can do that. 😌", True)])
         press(OWNER, False)
         self.assertEqual(drawn, [])
-        self.assertEqual([hidden for _text, hidden in press(OWNER)], [True, True, None])
+        self.assertEqual([hidden for _text, hidden in press(OWNER)], [True, True, True, None])
         self.assertIn("an owl", drawn[-1])
         shown, call = self.called(FRIEND)
         asyncio.run(self.bot.anywhere.water(call))
@@ -2480,7 +2602,7 @@ class BotTests(Here):
         self.assertEqual((shown[0][1], drawn), (True, []), "nothing is drawn without the owner's yes to the exact words")
         press(OWNER, True, scene)
         self.assertIn("steaming bowl", drawn[-1])
-        self.assertEqual([hidden for _text, hidden in press(OWNER, True, scene)], [True, True, None], "the owner sees it first")
+        self.assertEqual([hidden for _text, hidden in press(OWNER, True, scene)], [True, True, True, None], "the owner sees it first")
         press(OWNER, True, "A bowl of soup held by Angela Merkel in the moonlight.")
         self.assertNotIn("Merkel", drawn[-1])
         figures.append("soup")
@@ -2488,7 +2610,7 @@ class BotTests(Here):
         self.assertIn("old open book", drawn[-1], "the looks of the owner's figures stay out of it")
         figures.append("Storybook")
         asked = len(drawn)
-        self.assertIn("could not draw", press(OWNER, True, scene)[-1][0])
+        self.assertIn("your own made-up figures", press(OWNER, True, scene)[-1][0])
         self.assertEqual(len(drawn), asked)
 
     def test_the_question_of_the_day(self):
@@ -3083,7 +3205,7 @@ class BotTests(Here):
         together.offered["ab12cd34"] = (9, FRIEND, "call grandma")
         bot.day.keep()
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
-                                         f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "duel:aaaaaaaa:line")}
+                                         f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "duel:aaaaaaaa:line")}
         names |= {name: {OWNER} for name in ("tree:draw", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
         return names | {name: {FRIEND} for name in ("promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}
 
@@ -3154,7 +3276,7 @@ class BotTests(Here):
                     if again:
                         self.new_bot()
                     with self.subTest(name.partition(":")[0] + ":" + name.split(":")[-1][:6], who={OTHER: "stranger", FRIEND: "friend", OWNER: "owner"}[who], restarted=again):
-                        asyncio.run(self.by(who, may, self.bot.on_interaction, name, name, ["12"] if name == "word:vote" else ["3"]))
+                        asyncio.run(self.by(who, may, self.bot.on_interaction, name, name, ["12"] if name == "word:vote" else ["2,2"] if name == "island:way" else ["3"]))
 
     def test_every_button_of_the_code_is_pressed(self):
         """Reads the program. Whoever adds a button adds it to `furnish` too, with who may press it."""
@@ -3310,13 +3432,54 @@ class SmallThingsTests(Here):
         for text, rest in (("vm: what now?", "what now?"), ("what now? vm", "what now?"), ("tell me a joke as a voice message", "tell me a joke"), ("voice please", ""), ("send it as a vm", "")):
             self.assertEqual(voice.wanted(text), (True, rest), text)
         self.assertEqual(voice.wanted("what now?"), (False, "what now?"))
-        self.assertEqual(voice.readable("Look:\n| a | b |\n|---|---|\n| 1 | 2 |\nNice."), "Look:\nThere is a table in the text.\nNice.")
-        self.assertNotIn("x = 1", voice.readable("So:\n```py\nx = 1"), "code that never ends")
-        self.assertIsNone(voice.TABLE.search("a | b\n- one\n- two\n---\nfour"))
+        self.assertEqual(heard.readable("Look:\n| a | b |\n|---|---|\n| 1 | 2 |\nNice."), "Look:\nThere is a table in the text.\nNice.")
+        self.assertNotIn("x = 1", heard.readable("So:\n```py\nx = 1"), "code that never ends")
+        self.assertIsNone(heard.TABLE.search("a | b\n- one\n- two\n---\nfour"))
         said = voice.shortened("This is a sentence. " * 200)
         self.assertLess(len(said), voice.LONGEST + 40)
         self.assertTrue(said.endswith("sentence. The rest is in the text."))
         self.assertEqual(voice.shortened("Short."), "Short.")
+
+    def test_nothing_for_the_eye_is_read_aloud(self):
+        for text, said in (
+            ("See https://en.wikipedia.org/wiki/Blue_whale?x=1.", "wikipedia dot org"), ("[the page](https://a.b/c)", "the page"), ("Ask <@100000000000000001>.", "somebody"), ("Hello 🌸😌", "Hello"), ("**Bold** and ~~gone~~", "Bold"),
+            ("1. Boil water\n2. Add tea", "First: Boil water"), ("||secret||", "hidden"), ("C++ and C#", "C sharp"), ("A ratio of 3:2", "3 to 2"), ("So:\n```py\nx = 1\n```\nDone.", "Done."), ("Hello.\n-# small print", "Hello."), ("नमस्ते, म ठीक छु।", "नमस्ते, म ठीक छु।"),
+            ("Dr. Müller says „Guten Morgen“", "Guten Morgen"),
+        ):
+            with self.subTest(text):
+                words = heard.readable(text)
+                self.assertIn(said, words)
+                self.assertNotRegex(words, r"https?:|/wiki|<[@#t]|\*\*|~~|\|\||```|[🌸😌]|x = 1|small print|\d{15}")
+
+    def test_the_jar_reads_what_has_rested(self):
+        path, now = self.folder / "jar.json", 1_800_000_000.0
+        kept = jar.Jar(path)
+        for number in range(6):
+            kept.drop(1, number, f"n{number}", f"moment {number}", now + number * 86400 * 2)
+        later = now + 86400 * 20
+        read = [kept.take(1, later + number)["text"] for number in range(6)]
+        self.assertGreaterEqual(len(set(read)), 4, "not the same again and again")
+        self.assertEqual(len(jar.Jar(path).moments(1, later)), 6)
+        kept.tidy(now + jar.STAYS + 86400 * 5)
+        self.assertEqual(len(kept.kept["1"]["moments"]), 3)
+
+    def test_a_whole_island(self):
+        from datetime import date, timedelta
+
+        path, day, steps = self.folder / "island.json", date(2027, 1, 1), 0
+        while not (kept := island.Island(path)).at(1)["whole"]:
+            field = next(iter(kept.white(1)))
+            self.assertEqual(kept.discover(1, 5 + steps % 2, field, f"Place {steps}", day + timedelta(days=steps // 2))[0], "")
+            steps += 1
+        self.assertEqual(steps, island.WIDE * island.HIGH - 1)
+        self.assertEqual(len({each["sign"] for each in kept.at(1)["fields"].values()}), steps + 1, "each oddity once")
+        last = day + timedelta(days=(steps - 1) // 2)
+        self.assertLess(len(kept.show(1)), 1900)
+        self.assertEqual(kept.may_go(1, 7, last), island.WAITS)
+        kept.begins_again(1, last)
+        self.assertEqual(kept.at(1)["number"], 1)
+        kept.begins_again(1, last + timedelta(days=1))
+        self.assertEqual((kept.at(1)["number"], len(kept.at(1)["fields"])), (2, 1))
 
     def test_dice_options_and_quiz_answers(self):
         for text in ("d6", "2d20+3", "", "3W6"):

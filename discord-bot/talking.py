@@ -18,6 +18,7 @@ from typing import Any
 import aiohttp
 import discord
 
+import drawing
 import feelings
 import play
 import sakura_side
@@ -135,7 +136,7 @@ class Talking:
                 if question:
                     key = message.channel.id, message.author.id
                     plain = key in self.lately.sad or feelings.is_sad(question) or feelings.is_serious(question)
-                    self.lines[message.channel.id] = Waiting(message.channel.send, MOMENT_PLAIN if plain else MOMENT)
+                    self.lines[message.channel.id] = Waiting(message.channel.send, MOMENT_PLAIN if plain else drawing.PAINTS if drawing.asked(question) else MOMENT)
                     try:
                         answer, gif, files = await self.answer(message, question, mine, aloud)
                     except BaseException:
@@ -266,10 +267,18 @@ class Talking:
         if mine and (words := wanted_gif(question)):
             gif = await self.find_gif(words)
             return "" if gif else "I found no GIF for that." if self.settings.giphy_key else "For GIFs I need a GIPHY_API_KEY in .env.", gif, []
+        if mine and (picture := drawing.asked(question)):
+            if why := await self.no_picture(message, picture):
+                return why, "", []
         if mine and self.has_all_of_her(message):
             said = await self.assist_with(message.channel.id, question, aloud, lambda card: self.ask_after_the_line(message, lambda each: self.ask_owner(message, each), card), lambda card: self.tell_owner(message, card))
             return said.text, "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
         return *await self.talk(message, question, mine), []
+
+    async def no_picture(self, message: discord.Message, words: str) -> str:
+        """Why the owner gets no picture for this message: a real person, something she does not draw, or a server, where `/draw` does it. Whom the owner has taught her to draw, she draws."""
+        whole = self.has_all_of_her(message)
+        return drawing.refusal(words := await self.anywhere.of_others(words, whole)) or await self.anywhere.not_drawn(words) or ("" if whole else drawing.IN_A_SERVER)
 
     async def assist_with(self, conversation: int, question: str, aloud: bool, ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
         """Sakura herself, with the owner's calendar, notes and tools. Only ever called for the owner, and only with their own words."""
@@ -331,9 +340,20 @@ class Talking:
             return play.POISON
         if play.CHORES.search(question):
             return play.pick(play.REFUSES)
+        if picture := drawing.asked(question):
+            return self.stamps_for(picture)
         if play.personal(question, owner) and not play.ASKS_GAMES.search(question):
             return play.pick(play.GUARDED).format(owner=owner)
         return ""
+
+    @staticmethod
+    def stamps_for(words: str) -> str:
+        """A friend asks for a picture. The easel is only for the owner, so they get stamps, at once."""
+        if why := drawing.refusal(words):
+            return why
+        if stamps := drawing.stamped(words):
+            return f"{play.pick(drawing.OPENS)}\n{stamps}\n{play.pick(drawing.SIGNS)}"
+        return play.pick(drawing.NO_STAMP).format(some=drawing.some_stamps())
 
     def who_is_there(self, channel: int, who: int, question: str) -> str:
         """The three steps of a knock-knock joke."""

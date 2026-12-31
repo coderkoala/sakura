@@ -26,7 +26,9 @@ import feelings
 import garden
 import gnome
 import holidays
+import island
 import january
+import jar
 import knocks
 import museum
 import play
@@ -40,6 +42,7 @@ from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
 from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
+from slowly import Slowly
 from talking import Talking, Waiting
 from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
 
@@ -59,7 +62,7 @@ TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?
 log = logging.getLogger("bot")
 
 
-class Bot(Alarms, Orders, Talking, discord.Client):
+class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
     def __init__(self, settings: Settings, folder: Path = HERE):
         intents = discord.Intents.none()
         intents.guilds = intents.guild_messages = intents.dm_messages = intents.message_content = True
@@ -85,6 +88,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         self.gnome = gnome.Gnome(folder / "gnome.json")
         self.museum = museum.Museum(folder / "museum.json")
         self.crosses = crosses.Crosses(folder / "crosses.json")
+        self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
         self.memory, self.lately = Memory(settings.history), feelings.Lately()
@@ -228,6 +232,8 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             self.about_the_tree,  # "water the tree"
             self.about_the_gnome,  # "where is the gnome?"
             self.about_the_museum,  # "my excuse: the bus was a swan"
+            self.about_the_jar,  # "for the jar: we laughed all evening", "open the jar"
+            self.about_the_island,  # "the island"
             self.about_the_crosses,  # "noughts and crosses"
             self.about_today,  # "what are we celebrating today?"
             self.about_the_year,  # "happy new year"
@@ -480,7 +486,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
                 self.leave_games(who)
-            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise, your word for the year, your excuses in the museum, your open boards and what you hid with the gnome are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
+            await self.reply(message, "Done: you are in no newspaper of mine, and what you gave to my games is gone: lines, promise, word for the year, excuses, open boards, the note with the gnome, your moments in the jar and the names you gave on the island. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -550,7 +556,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
 
     def leave_games(self, who: int) -> None:
         """What somebody put into the games goes, in every server."""
-        for each in (self.january, self.gnome, self.museum, self.crosses, self.lately):
+        for each in (self.january, self.gnome, self.museum, self.crosses, self.jar, self.island, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -650,7 +656,8 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         if what:
             then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "box:look": lambda: games.box(interaction), "box:try": lambda: games.try_lock(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
                     "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "strike": lambda: games.strike(interaction, which), "year:promise": lambda: games.promise(interaction), **{each: lambda each=each: games.word(interaction, each) for each in ("year:word", "word:give", "word:vote")}, "post:line": lambda: games.hand_in(interaction), "post:desk": lambda: games.desk(interaction),
-                    "gnome:show": lambda: games.show_gnome(interaction), "gnome:hide": lambda: games.hide_gnome(interaction), "gnome:spot": lambda: games.gnome_goes(interaction)}
+                    "gnome:show": lambda: games.show_gnome(interaction), "gnome:hide": lambda: games.hide_gnome(interaction), "gnome:spot": lambda: games.gnome_goes(interaction),
+                    "island:go": lambda: games.which_way(interaction), "island:way": lambda: games.arrives(interaction), "island:book": lambda: games.island_book(interaction)}
             await then.get(what, lambda: games.new_year(interaction, what))()
             return
         if agreed := re.fullmatch(r"promise:(yes|no):([0-9a-f]{8})", pressed):

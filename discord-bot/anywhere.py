@@ -19,6 +19,7 @@ from typing import Any
 import discord
 from discord import app_commands
 
+import drawing
 import duel
 import petals
 import nudges
@@ -520,7 +521,7 @@ class Anywhere:
         if forget:
             self.bot.post.leave(who.id)
             self.bot.leave_games(who.id)
-            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards, their moments in the jar, their names on the island and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"
@@ -674,14 +675,35 @@ class Anywhere:
 
     @for_owner
     async def draw(self, interaction: discord.Interaction, words: str, shape: str) -> None:
+        """Discord shows at once that she is painting, and the picture takes the place of that line."""
+        if why := drawing.refusal(words):
+            return await whisper(interaction, why)
         await interaction.response.defer(thinking=True)
+        if why := await self.not_drawn(await self.of_others(words, False)):
+            await interaction.edit_original_response(content=why)
+            return
+        await interaction.edit_original_response(content=play.pick(drawing.PAINTS))
         try:
             made = await self.on_computer("draw", words, shape)
         except Exception as exc:
             log.warning("No picture: %s", exc)
-            await self.send(interaction, f"I could not draw it: {str(exc)[:300]}", hidden=True)
+            stamps = drawing.stamped(words)
+            await interaction.edit_original_response(content=drawing.trouble(str(exc)) + (f"\nUntil then, from my box of stamps:\n{stamps}" if stamps else ""))
             return
-        await self.send(interaction, f"🎨 {words[:300]}", hidden=False, files=[discord.File(made)])
+        await interaction.edit_original_response(content=play.pick(drawing.DONE).format(words=words[:300]), attachments=[discord.File(made)], allowed_mentions=NOBODY)
+
+    async def of_others(self, words: str, portraits: bool) -> str:
+        """The words without the names of those whom the owner has shown her how to draw."""
+        try:
+            return str(await self.on_computer("without_the_known", words, portraits))
+        except Exception as exc:
+            log.warning("I could not look at the figures: %s", exc)
+            return words
+
+    async def not_drawn(self, words: str) -> str:
+        """Why not, when a real person is in it whom only the model knows."""
+        said, _failed = await self.quick(drawing.JUDGE, words[:600])
+        return drawing.judged(words, said)
 
     @for_owner
     async def in_private(self, interaction: discord.Interaction, text: str, aloud: bool = False) -> None:

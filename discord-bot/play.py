@@ -39,7 +39,7 @@ More: `/help`"""
 GREETS = re.compile(r"\W*(?:(?:hi+|he+y+|hello|yo|namaste|sup|hiya|good (?:morning|afternoon|evening)|what'?s up|test(?:ing)?|there|sakura|again|are you there|do you (?:hear|answer) me|can you (?:hear|see) me)\W*)*(?:nice to meet you|who are you|what are you|what can you do(?: for me)?|how does this work|help(?: me)?)?\W*", re.I)  # the welcome is answer enough
 HELP_FRIENDS = """**I am Sakura, an AI, and you may borrow me from {owner}.** 🌸
 • **Ask:** "Sakura, how deep does a blue whale dive?"
-• **Together:** `/tree`, `/duel`, `/story`, `/quiz game:petals`, or say "twenty questions", "the gnome" or "the newspaper"
+• **Together:** `/tree`, `/duel`, `/story`, `/quiz game:petals`, or say "the island", "the gnome", "for the jar: ..." or "twenty questions"
 • **For you:** `/title`, `/scores`, `/roll`, `/ask8`, `/countdown`
 The other commands are only for {owner}."""
 HER = r"(?:sakura|sakrua|skaura|sakuar|sakurra)"  # her name, and how fast fingers write it

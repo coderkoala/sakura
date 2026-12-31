@@ -290,6 +290,16 @@ class Assistant:
         """Whether the picture program would put the looks of one of the owner's own figures into these words. Those are not for a text that friends wrote."""
         return any(re.search(rf"\b{re.escape(each['title'].strip())}\b", words, re.I) for each in self.ready().records.list("figure") if each["title"].strip())
 
+    def without_the_known(self, words: str, portraits: bool) -> str:
+        """The words with "a figure" for whoever the owner has shown her how to draw: made-up figures, and with `portraits` also who was trained. Whoever is still named then is somebody else."""
+        from sakura.portrait import everything
+
+        trained = [each["name"] for each in everything()] if portraits else []
+        names = [each for each in (*(one["title"] for one in self.ready().records.list("figure")), *trained) if each.strip()]
+        for name in sorted(names, key=len, reverse=True):
+            words = re.sub(rf"\b{re.escape(name.strip())}\b", "a figure", words, flags=re.I)
+        return re.sub(r"\b(?:me|myself)\b", "a figure", words, flags=re.I) if trained else words
+
     def note(self, text: str) -> None:
         self.ready().captures.add(text, source="discord")
 

@@ -9,8 +9,9 @@ import struct
 import subprocess
 import threading
 
+import heard
+
 LONGEST = 1800  # characters; about two minutes
-TABLE = re.compile(r"(?m)^[ \t]*\|.+\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t:|-]*)?(?:\n[ \t]*\|.*)*|^.+\|.+\n[ \t]*:?-+:?[ \t]*\|[ \t:|-]*(?:\n.*\|.*)*")
 SECONDS = 180
 _NAMES = r"(?:vm|voice(?: ?(?:message|msg|note|memo|mail|reply))?)"
 _ASKS = re.compile(rf"\b{_NAMES}s?\b|\b(?:say|read) (?:it|that|this)(?: out)?(?: loud| aloud)?\b|\bout loud\b", re.I)
@@ -44,14 +45,8 @@ def excuse(exc: Exception, mine: bool) -> str:
 
 
 def is_all_heard(text: str) -> bool:
-    """Whether nothing is lost when it is only heard: no code, table or address in it, and not too long."""
-    return len(text) <= LONGEST and "```" not in text and "http" not in text and not TABLE.search(text)
-
-
-def readable(text: str) -> str:
-    """Without pictures, and with a word in the place of a table or of code, also where the code never ends."""
-    text = TABLE.sub("There is a table in the text.", re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]", "", text))
-    return re.sub(r"```.*?(?:```|\Z)", "\nThere is code in the text.\n", text, flags=re.S)
+    """Whether the sound is enough by itself: nothing in it is only for the eye, and it is not too long."""
+    return len(text) <= LONGEST and heard.is_all_heard(text)
 
 
 def shortened(text: str) -> str:
@@ -80,7 +75,7 @@ def sound_of(text: str) -> tuple[bytes, int]:
     if not (home() / "voice-en" / "model.onnx").is_file():
         raise NotInstalled("Sakura's voice is not installed: bash scripts/install-voice.sh")
     config = load_config(RuntimePaths.from_env().config_file, missing_ok=True)
-    pieces = [each for each in re.split(r"(?<=[.!?…])\s+|\n+", shortened(spoken(readable(text)))) if re.search(r"\w", each)]
+    pieces = [each for each in re.split(r"(?<=[.!?…।])\s+|\n+", shortened(spoken(heard.readable(text)))) if re.search(r"\w", each)]
     parts = by_language(pieces) if (home() / "voice-ne").is_dir() else [("en", each) for each in pieces]
     if not parts:
         raise NothingToSay("there is nothing to say")

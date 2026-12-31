@@ -37,6 +37,7 @@ Invite her under **OAuth2**, **URL Generator**: `bot`, with **View Channels**, *
 - **She asks before she changes something.** The card says first what will happen, and then every value. Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back she only does after a yes at your computer.
 - **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7", "remind @friend at 8 to join", or `/remind`. A doctor, a medicine or a funeral she only tells you alone, and without a joke. "Set a timer for 10 minutes", "snooze for an hour", "put the medicine one off by an hour" and "cancel the plumber reminder" work too. She pings you where you asked, with buttons to put it off, and asks once more after ten minutes. `/reminders` shows them and takes them away. What you put off for the third time gets a name, and a farewell when it is done. The reminders of your computer are separate: say "remind me on my computer".
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due, one at a time. Just write the answer. "I knew it" and "that was a guess" correct her, "stop" ends it, and after your yes she writes down how it went.
+- **Pictures.** `/draw`, or tell her in direct messages. It takes about a minute. She draws no real people, except somebody you have trained a portrait of, and that only in direct messages. Nothing sexual or cruel either. She offers something else.
 - **Voice.** Write "vm" anywhere in a message, and she answers with her voice. Send her a voice message, and she listens.
 - **Kisses.** `flying kiss @friend`, and more after `!teach hug https://...`. "Send me a GIF of a happy cat" needs a free key from GIPHY in `.env`.
 - **Her diary.** `/diary`: what she thinks of the last day. Only you can read it.
@@ -81,6 +82,9 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | "Sakura, water the tree", `/tree` | A cherry tree that a server grows together. Each of you waters it once a day, and it blooms after 24 times. Whoever waters it gets a small prophecy. When two of you water it, a locked box may appear. Each of you sees only two of its four signs, so talk to each other |
 | "Sakura, where is the gnome?" | Bertil, a garden gnome. One of you hides him in one of nine places, with a note. The others may look once a day, on Tuesdays twice, and learn how many steps away he is. Whoever finds him hides him next. You need not be here at the same time: she tells each of you what the other did |
 | "Sakura, my excuse: the bus was a swan", "Sakura, the excuse museum" | She hangs your excuse in a museum, up to three a day. A visit shows the newest and two others. A real reason, such as an illness, she does not hang |
+| "Sakura, the island" | An island that a server discovers together. Each of you goes one field a day, sees what is odd there, and gives it a name. "Forget the name Soup Bay" takes one off the map. When the map is whole, another island appears |
+| "Sakura, for the jar: we laughed all evening", "Sakura, open the jar" | A jar of good moments, up to three a day from each of you. She reads one out when you ask, or when you say "what a grey day" (with "vm" aloud). "Take that out of the jar" removes the one she read last |
+| "Sakura, draw a fox at night" | For friends: a small picture out of emoji, at once. Real pictures only you can ask for |
 | "Sakura, noughts and crosses" | For two, and you can take days for a move. Each has three signs on the board. With the fourth the oldest falls off, so there is no draw |
 | "Sakura, what are we celebrating today?" | A holiday that she has made up, with its custom and its greeting. Another one each day |
 | `/duel @friend` | One silly task, one line each, and she judges. She is not neutral |
@@ -120,14 +124,16 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `post.json` | lines for the newspaper, and who wants to be left out | lines: until the edition after theirs |
 | `january.json` | promises, and the word for the year | a promise: until it is answered, four weeks at most. Votes: until they are counted, 1 February at the latest. The word: until 7 January of the next year |
 | `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move |
+| `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server |
+| `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins |
 | `museum.json` | the excuses, who said them, and the plates | 90 days, at most 24 in a server |
 | `gnome.json` | where the gnome is, the note, who hid, looked and found last, and his name | the note: until he is hidden again, or for two weeks. His name stays |
 | `year.json` | wishes for the new year, and how many things were burned | shown again a year later, then deleted with the next wish or fire |
 | `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, until the next one calls |
 
-A friend can say "Sakura, forget me" (no newspaper, no promise, no word, no gnome with a note, no excuse in the museum, no open board) or "forget my promise". `/friend @friend forget:True` does the same for them and deletes title and facts too.
+A friend can say "Sakura, forget me" (no newspaper, no promise, no word, no gnome with a note, no excuse in the museum, no moment in the jar, no name on the island, no open board) or "forget my promise". `/friend @friend forget:True` does the same for them and deletes title and facts too.
 
-The files stay small: a year with 40 busy servers makes less than one megabyte. Each is written whole or not at all, so a power cut leaves the last good one.
+The files stay small: a year with 40 busy servers makes about two megabytes. Each is written whole or not at all, so a power cut leaves the last good one.
 
 If a file is damaged all the same:
 

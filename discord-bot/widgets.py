@@ -104,6 +104,6 @@ def named(custom_id: str) -> tuple[str, str]:
     """What a button of this file is for, and which one it means."""
     if match := re.fullmatch(r"(capsule|cover|strike):([0-9a-f]{8})", custom_id):
         return match[1], match[2]
-    if re.fullmatch(r"tree:(?:draw|water)|box:(?:look|try)|year:(?:show|burn|wish|promise|word)|word:(?:give|vote)|post:(?:line|desk)|gnome:(?:show|hide|spot)", custom_id):
+    if re.fullmatch(r"tree:(?:draw|water)|box:(?:look|try)|year:(?:show|burn|wish|promise|word)|word:(?:give|vote)|post:(?:line|desk)|gnome:(?:show|hide|spot)|island:(?:go|way|book)", custom_id):
         return custom_id, ""
     return {"story:add": "story", "daily:answer": "daily"}.get(custom_id, ""), ""

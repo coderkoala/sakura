@@ -15,6 +15,7 @@ import discord
 import box
 import capsule
 import daily
+import drawing
 import play
 import reminders
 import story
@@ -22,6 +23,7 @@ from brain import pieces
 from hideout import Hideout
 from newsroom import Newsroom
 from newyear import NewYear
+from slowly import Paths
 from widgets import NOBODY, OneText, Shelf, button, for_friends, for_owner, whisper
 
 log = logging.getLogger("bot")
@@ -43,7 +45,7 @@ class DigUp(Shelf):
         return "\n".join(lines) or "Nothing is buried. For example: `/capsule opens:1 march name:What we hope for`"
 
 
-class Together(NewYear, Newsroom, Hideout):
+class Together(NewYear, Newsroom, Hideout, Paths):
     def __init__(self, anywhere: Any):
         self.anywhere, self.bot = anywhere, anywhere.bot
         self.offered: dict[str, tuple[int, int, str]] = {}  # promises that wait for a yes, and are written nowhere
@@ -149,10 +151,11 @@ class Together(NewYear, Newsroom, Hideout):
             await view.wait()
             if not view.said:
                 return
+            await interaction.followup.send(play.pick(drawing.PAINTS), ephemeral=True)
             made = await self.anywhere.on_computer("draw", words, "wide")
         except Exception as exc:
             log.warning("No picture: %s", exc)
-            await interaction.followup.send(f"I could not draw it: {str(exc)[:300]}", ephemeral=True)
+            await interaction.followup.send(drawing.trouble(str(exc)), ephemeral=True)
             return
         view = self.anywhere.yes_or_no()  # a stray person can get into a picture whatever the words say
         await interaction.followup.send("Shall I show this to everybody? If somebody is in it who looks like a real person, say no.", file=discord.File(made, "picture.png"), view=view, ephemeral=True)

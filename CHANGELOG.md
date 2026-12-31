@@ -24,6 +24,7 @@
 - "I have a biology exam on 14 January" is written down at once. Its topics can come later, and then they are spread over the days.
 - "Write a message to my landlord" is written at once, and she no longer asks first who the landlord is.
 - Friends on Discord get percentages and conversions at once.
+- Friends on Discord discover an island together, one field a day, and keep good moments in a jar for grey days. Voice messages no longer read links, code and signs aloud, and Sakura says in her own words why she does not draw something.
 - On Discord, everyday sentences such as "where is the museum?" or "promise" no longer start a game. A question that needs the library twice is answered sooner, and one damaged reminder no longer keeps the others from ringing unnoticed.
 - What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
 - Answers from a repair guide are shorter, and "how do volcanoes erupt" reads the passage that explains it.
