@@ -1657,6 +1657,52 @@ def took_meant(text: str, medicines: list[str]) -> str:
     return f"Sakura: the user took this just now. Call records.log with what={(there[0] if len(there) == 1 else what[:1].upper() + what[1:])!r}{'' if there else ' and kind=medicine: that begins it'}. Do not offer it: call it."
 
 
+A_FILE = re.compile(r"(?<![\w/.~-])(?P<name>[\w][\w.-]{0,80}\.[a-z]{1,5})(?![\w/])", re.I)
+
+
+def file_elsewhere(text: str, here: Path, home: Path) -> str:
+    """A file that was named and lies one folder further: she may not read it from here, so she says where to ask. Only the names in four usual folders are looked at."""
+    for found in A_FILE.finditer(text):
+        name = found["name"]
+        if (here / name).exists():
+            continue
+        there = [folder for folder in (home / "Documents", home / "Downloads", home / "Desktop", home) if folder != here and (folder / name).is_file() and not (folder / name).is_symlink() and not is_sensitive_path(folder / name)]
+        if there and not any((folder / name).resolve().is_relative_to(here.resolve()) for folder in there):
+            shown = "~" if there[0] == home else f"~/{there[0].name}"
+            return (f"Sakura: {name} is not in the open folder but in {shown}, and from here you may not read it. Do not search for it and do not offer a command that prints it. "
+                    f"Say in two short sentences where it is, and that the user can ask the same again after: cd {shown} && sakura")
+    return ""
+
+
+# Name, fewest and most players with one deck of 52, minutes to learn, and what it is about. Checked by hand: a model recommended "52 Pickup", which is a prank.
+CARD_GAMES = (
+    ("Klondike", 1, 1, 5, "the well-known solitaire"), ("Gin Rummy", 2, 2, 10, "collect sets and runs, ten cards each"), ("Speed", 2, 2, 3, "no turns, only fast hands"),
+    ("Dhumbal", 2, 5, 5, "get your hand low and show it before the others do"), ("Crazy Eights", 2, 5, 3, "match colour or number, and eights are wild"), ("Rummy", 2, 4, 10, "collect sets and runs, seven cards each"),
+    ("Oh Hell", 3, 7, 10, "say how many tricks you will take, and then take exactly those"), ("Call Break", 4, 4, 10, "bid your tricks, and spades are always trump"), ("Hearts", 4, 4, 10, "every man for himself: avoid the hearts and the queen of spades"),
+    ("Spades", 4, 4, 15, "two against two, with bids"), ("Whist", 4, 4, 10, "two against two, the calm mother of all trick games"), ("Cheat", 3, 8, 2, "lie about what you put down"), ("President", 4, 7, 5, "who is rid of all cards first rules the next round"),
+    ("Snap", 2, 6, 1, "also for children"))
+NO_CARDS = (("Twenty Questions", 2, 10, 1, "one thinks of a thing, the others ask"), ("Charades", 4, 20, 2, "act it without a word"), ("Two Truths and a Lie", 3, 12, 1, "find the lie"), ("Mafia", 7, 16, 5, "a village, and some of you are not what they say"), ("Categories", 2, 10, 2, "one letter, five topics, pen and paper"))
+_PLAYS = re.compile(r"\b(?:what|which) (?:card |party |good )?games? (?:should|can|could|do|shall|would|is|are)\b|\b(?:suggest|recommend|know) (?:me |us )?(?:a|any|some) (?:good )?(?:card |party )?games?\b|\bwhat (?:should|can|could|shall) we play\b", re.I)
+_PLAYERS = re.compile(r"\b(?:there are|there's|we are|we're|for|with)(?: the)? (?P<n>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)(?: of us| people| players| friends| persons)\b|\b(?P<n2>\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:of us|people|players)\b", re.I)
+
+
+def games_meant(text: str) -> str:
+    """What fits so many people, out of a list that is right."""
+    if not _PLAYS.search(text) or re.search(r"\b(?:steam|computer|pc|console|playstation|xbox|switch|phone|board|video)\b|\bchess\b", text, re.I):
+        return ""
+    found = _PLAYERS.search(text)
+    said = (found["n"] or found["n2"]).lower() if found else ""
+    many = int(said) if said.isdigit() else _WORDS.get(said, 0)
+    if found and re.search(r"\bfriends\b", found[0], re.I) and re.match(r"with", found[0], re.I):  # "with three friends" are four
+        many += 1
+    if not many:
+        return ""
+    none = bool(re.search(r"\b(?:no|without|have no|haven't got|don't have)(?: any| a)? (?:cards?|deck)\b", text, re.I))
+    cards = not none and bool(re.search(r"\b(?:cards?|deck)\b", text, re.I))
+    fits = [f"- {name} ({low if low == high else f'{low} to {high}'} players, {learn} min to learn): {about}" for name, low, high, learn, about in (*(() if none else CARD_GAMES), *(NO_CARDS if not cards else ())) if low <= many <= high]
+    return (f"Sakura: these games fit {many} players{' with one deck' if cards else ''}. Recommend two or three of them and no others, one line each, say which you would begin with, and offer to explain its rules.\n" + "\n".join(fits)) if fits else ""
+
+
 _ACHES = {"head": "Headache", "back": "Back pain", "neck": "Neck pain", "tooth": "Toothache", "teeth": "Toothache", "knee": "Knee pain", "shoulder": "Shoulder pain", "throat": "Sore throat", "wrist": "Wrist pain", "foot": "Foot pain"}
 _ACHE_SINCE = r"(?P<since>(?: (?:again|a (?:bit|little)|today|now|this (?:morning|afternoon|evening)|since (?:noon|this morning|yesterday|last night|lunch|\w+day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?)))*)"
 ACHES = Pattern(rf"(?:my (?P<part>{'|'.join(_ACHES)}) (?:hurts|aches|is hurting|is aching)|i(?:'ve| have)(?: got)? an? (?P<name>headache|migraine|toothache|sore throat|cold))(?:{_ACHE_SINCE})")

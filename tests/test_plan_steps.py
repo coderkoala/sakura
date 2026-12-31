@@ -291,7 +291,7 @@ class PlanStepTests(unittest.TestCase):
         from sakura.db import Database
         from sakura.records import RecordStore, line
 
-        store, day = RecordStore(Database(":memory:")), date(2026, 12, 31)
+        store, day = RecordStore(Database(self.home / "own.db")), date(2026, 12, 31)
         water, pressure, weight = (store.add("measure", each, today=day)["id"] for each in ("Water", "Blood pressure", "Weight"))
         store.log(water, value=3, note="glass", today=day)
         self.assertTrue(line(store.log(water, value=4, note="glass", today=day), day).endswith("7 glasses today"))
@@ -307,7 +307,7 @@ class PlanStepTests(unittest.TestCase):
         from sakura.db import Database
         from sakura.records import RecordStore
 
-        store, days = RecordStore(Database(":memory:")), [date(2026, 12, 1), date(2026, 12, 31), date(2027, 1, 3)]
+        store, days = RecordStore(Database(self.home / "own.db")), [date(2026, 12, 1), date(2026, 12, 31), date(2027, 1, 3)]
         weight, garden = store.add("measure", "Weight", today=days[0])["id"], store.add("build", "Balcony garden", today=days[0])["id"]
         ask = lambda text, **by: (asked := everyday.meant(text, days[2])).say({"items": store.list(asked.args.get("kind"), words=asked.args["words"], today=days[2])})  # noqa: E731
         store.log(weight, value=75, today=days[0])
@@ -319,6 +319,36 @@ class PlanStepTests(unittest.TestCase):
         store.log(garden, note="the tomatoes need a deeper pot", today=days[1])
         for text in ("What did I write about the balcony garden?", "What did I note about tomatoes?"):
             self.assertEqual(ask(text), "Balcony garden, 31 December 2026: the tomatoes need a deeper pot")
+
+    def test_a_file_one_folder_further_is_named_and_not_read(self):
+        from sakura.said import file_elsewhere
+
+        home, here = self.home / "me", self.home / "me" / "projects" / "blog"
+        here.mkdir(parents=True)
+        (home / "Documents").mkdir()
+        (home / "Documents" / "lease.txt").write_text("SECRET RENT")
+        (home / "Documents" / ".env.txt").write_text("x")
+        said = file_elsewhere("How many days until I move in? It's in lease.txt", here, home)
+        self.assertIn("is not in the open folder but in ~/Documents", said)
+        self.assertNotIn("SECRET", said)
+        self.assertEqual(file_elsewhere("What is in lease.txt?", home / "Documents", home), "")
+        self.assertEqual(file_elsewhere("What is in lease.txt?", home, home), "", "below the open folder she may read it")
+        self.assertEqual(file_elsewhere("What is in other.txt?", here, home), "")
+        (here / "lease.txt").write_text("here")
+        self.assertEqual(file_elsewhere("What is in lease.txt?", here, home), "")
+
+    def test_a_game_that_fits_so_many(self):
+        from sakura.said import games_meant
+
+        four = games_meant("Which game should we play tonight, there are four of us and we have a deck of cards?")
+        for name in ("Call Break", "Hearts", "Cheat"):
+            self.assertIn(name, four)
+        for name in ("Gin Rummy", "Klondike", "Charades", "Mafia"):
+            self.assertNotIn(name, four)
+        self.assertIn("fit 4 players", games_meant("What can we play with three friends?"))
+        self.assertIn("Mafia", games_meant("What can we play without cards, we are 8 people?"))
+        for text in ("Which game should I buy on Steam for two players?", "What games are on tonight?", "What should we play next, there are four of us, a video game"):
+            self.assertEqual(games_meant(text), "", text)
 
     def test_my_projects_at_once(self):
         from sakura import everyday

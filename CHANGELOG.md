@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "What can we play, there are four of us and we have cards?" is answered from a list of real games that fit so many. A file you name that lies in your Documents, while another folder is open, is no longer searched for in vain: Sakura says where it is and how to ask there.
 - "I slept six and a half hours" is kept at once, without a number for the mood. So are glasses of water, a vitamin, a headache and a blood pressure with both numbers. "How much water did I drink today?", "Is my weight going down?", "What are my projects?" and "What did I write about the garden?" are answered at once.
 - Said aloud, PETG is understood beside a spool, grams or "how much is left". It was heard as "peck" or "pet". Times of a run are read as minutes and seconds, and a search through code says how many lines there are instead of reading them out.
 - "What did I spend this month?" on the first of a month names all of the month before; it had said that there was nothing. "I finished the shelf in the kitchen" is kept without asking back, and a run stands in the diary with its time. "What did I get done this week?" is answered at once, day by day.
