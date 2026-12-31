@@ -18,6 +18,7 @@ from typing import Any
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, resolve_path
 from .checkups import _git
 from .contacts import city_today
+from .plural import many
 from .proc import run_process
 from .privacy import redact_secrets
 from .records import RecordError
@@ -642,6 +643,57 @@ def _follow_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         raise CapabilityError(str(exc)) from exc
 
 
+def who_wrote(ctx: Any, root: Path, words: str) -> dict[str, Any]:
+    """The lines with these words, each with the commit it came with, and the commit that first brought the words."""
+    lines = []
+    for each in _lines(git(ctx, root, "grep", "-nIiF", "--no-textconv", "-e", words, "--", ".")):
+        name, number, text = (each.split(":", 2) + ["", ""])[:3]
+        if len(lines) == 5 or not number.isdecimal() or is_sensitive_path(root / name):
+            continue
+        told = git(ctx, root, "blame", "--porcelain", "-L", f"{number},{number}", "--", name) or ""
+        facts = {key: found[1] if (found := re.search(rf"^{key} (.*)$", told, re.M)) else "" for key in ("author", "author-time", "summary")}
+        lines.append({"file": name, "line": int(number), "text": redact_secrets(text.strip())[0][:200], "commit": "" if told.startswith("0" * 40) else told[:9], "who": facts["author"], "subject": facts["summary"],
+                      "when": datetime.fromtimestamp(int(facts["author-time"])).strftime("%Y-%m-%d %H:%M") if facts["author-time"].isdecimal() else ""})
+    first = _lines(git(ctx, root, "log", "--no-textconv", "--no-ext-diff", "--reverse", f"-S{words}", "--date=format-local:%Y-%m-%d %H:%M", "--format=%h%x09%an%x09%ad%x09%s"))[:1]
+    return {"words": words, "lines": lines, "first": dict(zip(("commit", "who", "when", "subject"), first[0].split("\t", 3))) if first else {}}
+
+
+def who_lines(output: dict[str, Any]) -> list[str]:
+    out = [f"{each['file']}:{each['line']}  {each['text']}\n  " + (f"{each['who']}, {each['when']}: {each['subject']} ({each['commit']})" if each["commit"] else "changed and not committed yet") for each in output["lines"]]
+    first = output["first"]
+    return [*out, *([f"“{output['words']}” first came with {first['commit']}, by {first['who']}, {first['when']}: {first['subject']}"] if first else [])] or [f"No line has “{output['words']}”, and none ever had."]
+
+
+def _branch(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    if ctx.records is None:
+        raise CapabilityError("your local records are not available here")
+    try:
+        root = find_repo(ctx, args.get("repo"))[0]
+    except RecordError as exc:
+        raise CapabilityError(str(exc)) from exc
+    name, now = "-".join(args["name"].split()), (git(ctx, root, "branch", "--show-current") or "").strip()
+    if name.startswith("-") or git(ctx, root, "check-ref-format", "--branch", name) is None:
+        raise CapabilityError(f"{name!r} is no name for a branch")
+    if name == now:
+        raise CapabilityError(f"you are on {name} already")
+    there = git(ctx, root, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}") is not None
+    return {"path": str(root), "name": name, "before": now or (git(ctx, root, "rev-parse", "--short", "HEAD") or "").strip(), "new": not there, "changed": len(_lines(git(ctx, root, "status", "--porcelain")))}
+
+
+def _branch_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    it = _branch(args, ctx)
+    return {"mutates": True, "effect": f"{'make the branch' if it['new'] else 'go to the branch'} {it['name']} in {it['path']}{' and go to it' if it['new'] else ''}, from {it['before']}" + (f". {many(it['changed'], 'changed file')} not committed yet {'comes' if it['changed'] == 1 else 'come'} along" if it["changed"] else "")}
+
+
+def _branch_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    it = _branch(args, ctx)
+    # Its own hooks do not run: a branch is only another name, and a switch that would overwrite something is refused by git itself.
+    done = run_process(["git", "-C", it["path"], "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "switch", "--quiet", "--no-guess", *(["-c"] if it["new"] else []), it["name"]], timeout_s=25.0, env={**ctx.env, "GIT_TERMINAL_PROMPT": "0"}, cancel_token=ctx.cancel_token)
+    if done.returncode != 0:
+        raise CapabilityError(f"git stayed on {it['before']}: {clean(redact_secrets((done.stderr or done.error or '').strip())[0])[-600:]}")
+    return it
+
+
 def repo_capabilities() -> list[Capability]:
     which = {"repo": ArgSpec("str", "a repository by its name or folder, else the one you are in", max_length=500)}
 
@@ -671,6 +723,8 @@ def repo_capabilities() -> list[Capability]:
         make("repos.look", "The changes that are not committed yet, or each line that has some words, such as TODO. For this no shell command is needed.", lambda ctx, given: look(ctx, find_repo(ctx, given.get("repo"))[0], given.get("words", "")), look_lines,
              {**which, "words": ArgSpec("str", "find these words in the code; several with commas: TODO, FIXME. Left out: the uncommitted changes", max_length=200)},
              (("what do I have uncommitted", {}), ("show my uncommitted changes", {}), ("are there any todos in the code", {"words": "TODO, FIXME, XXX"})), ("git diff", "diff", "grep the code", "search the code")),
+        make("repos.who", "Who changed a line of the code last, when and with which commit, and when the words first came in.", lambda ctx, given: who_wrote(ctx, find_repo(ctx, given.get("repo"))[0], given["words"]), who_lines,
+             {**which, "words": ArgSpec("str", "words that are in the line, as they stand there", required=True, max_length=200)}, (), ("who wrote this line", "who changed the line", "git blame", "when did this line come in")),
         make("repos.release", "What a release contains: the commits since the last tag, sorted, and files that need care.", lambda ctx, given: release_notes(ctx, find_repo(ctx, given.get("repo"))[0]),
              notes_lines, which, (("release notes", {}), ("what changed since the last release", {}), ("what changed since the last tag", {})), ("changelog", "release")),
         make("repos.review", "This branch before a review: size, files without tests, leftovers.", lambda ctx, given: review_prep(ctx, *find_repo(ctx, given.get("repo"))), review_lines, which,
@@ -694,6 +748,10 @@ def repo_capabilities() -> list[Capability]:
                    preview_fn=_commit_preview, run_fn=_commit_run, verify_fn=_commit_verify, binding_fn=lambda args, ctx: "{path}|{branch}|{head}|{print}".format(**_to_commit(args, ctx)),
                    answer_fn=lambda ctx, given, output: f"Committed on {output['branch']}: \"{output['subject']}\" ({output['commit'][:9]}). It is not pushed. ?undo takes it back, and the changes stay in the files.",
                    phrases=("commit the fix", "commit my changes", "make a commit", "git commit", "commit this"), timeout_s=120.0, on_shelf=True, always_approval=True, log_fn=_quiet),
+        Capability(id="repos.branch", description="Make a new branch in a git repository and go to it, or go to one that is there.", args={**which, "name": ArgSpec("str", "the name of the branch", required=True, max_length=200)},
+                   risk=frozenset({"modify"}), permission="make a branch in one repository and go to it", idempotency="the second time you are there already", rollback="go back to the branch from before; git branch -d NAME deletes an empty one",
+                   preview_fn=_branch_preview, run_fn=_branch_run, verify_fn=lambda ctx, args, output: VerificationResult((git(ctx, Path(output["path"]), "branch", "--show-current") or "").strip() == output["name"], f"you are on {output['name']}"),
+                   answer_fn=lambda ctx, given, output: f"You are on {output['name']} now{', a new branch' if output['new'] else ''}. Before, you were on {output['before']}.", phrases=("make a branch", "new branch", "switch to the branch", "git checkout", "go back to main"), timeout_s=30.0, on_shelf=True, log_fn=_quiet),
         Capability(id="repos.uncommit", description="Take back the last commit of a git repository; its changes stay in the files, ready to be committed again. For \"undo my last commit\". Not for one that was pushed.", args=which,
                    risk=frozenset({"modify"}), permission="move a branch back by one commit that was not pushed", idempotency="not safe to repeat: the next one would be taken back", rollback="git reset --soft COMMIT, with the commit from the preview",
                    preview_fn=_uncommit_preview, run_fn=_uncommit_run, verify_fn=_uncommit_verify, binding_fn=lambda args, ctx: "{path}|{branch}|{commit}".format(**_last_commit(args, ctx)),

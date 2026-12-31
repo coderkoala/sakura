@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Fix it" in a project shows you the old and the new line to say yes to. She used to ask for a yes to a small program that rewrote the file.
+- "Who changed the line with oolong, and when?" (`repos.who`) and "make a branch called white-tea" (`repos.branch`) no longer need a shell command.
 - "What does Bikash want?", "Did Asha ask me for something?": she opens the one mail that is meant, with its whole text, also when it was read before (`mail.read`). She knew only the first line of unread ones.
 - "Tell him yes" puts the address into the draft from which that person wrote, when there is no contact and all their mail came from one address. The question for your yes shows it.
 - "My Christmas photos" are those of 24 to 26 December, and not all in the folder. The same for New Year, Easter, Halloween and Valentine's Day.

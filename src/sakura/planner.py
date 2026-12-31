@@ -58,7 +58,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import A_MEAL, amounts_meant, resolution_meant, likes_meant, gift_meant, sources_meant, passport_meant, text_to_paste, file_elsewhere, games_meant, health_meant, allergy_meant, back_meant, brief_meant, computer_named, made_meant, slow_meant, span_meant, offered_before, workout_meant, finished_meant, person_meant, done_meant, number_unsaid, took_meant, redraft_meant, filament_meant, date_meant, led_meant, ahead_meant, occasion_meant, letter_meant, to_myself_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over, without_tools
+from .said import A_MEAL, amounts_meant, resolution_meant, likes_meant, gift_meant, sources_meant, passport_meant, text_to_paste, file_elsewhere, games_meant, health_meant, allergy_meant, back_meant, brief_meant, computer_named, made_meant, slow_meant, span_meant, offered_before, workout_meant, finished_meant, person_meant, done_meant, number_unsaid, took_meant, redraft_meant, filament_meant, date_meant, led_meant, ahead_meant, commit_without_meant, edit_by_shell, occasion_meant, letter_meant, to_myself_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over, without_tools
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, study, urgent
@@ -752,6 +752,7 @@ class Planner:
             the_day_meant(text, today),
             nepali_meant(text),
             occasion_meant(text, today),
+            commit_without_meant(text),
             ahead_meant(text) if allows("reminder.list") else "",
             to_myself_meant(text, today) if allows("reminder.set") else "",
             free_day_meant(text, today) if local_timezone_name() == "Asia/Kathmandu" else "",
@@ -1385,7 +1386,7 @@ class Planner:
                     slip = made_up(" ".join([text, *(str(each.get("content") or "") for each in messages if each.get("role") == "user")]), args)
                 slip = slip or name_misspelt(" ".join([text, *(str(each.get("content") or "") for each in messages if each.get("role") == "user")]),
                                              " ".join(str(each.get("content") or "") for each in messages if each.get("role") != "user"), args)
-                slip = slip or number_unsaid(text, capability_id, args)
+                slip = slip or number_unsaid(text, capability_id, args) or edit_by_shell(capability_id, args)
                 if capability_id.partition(".")[0] in ("memory", "records", "drafts", "contacts", "calendar", PLAN_ID.partition(".")[0]):
                     slip = slip or computer_named(" ".join([text, *(str(each.get("content") or "") for each in messages if each.get("role") == "user")]), args, socket.gethostname())
                 slip = slip or refused_already(text, args, self._refused(capability_id))

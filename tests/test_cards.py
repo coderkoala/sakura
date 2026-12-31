@@ -103,6 +103,7 @@ ASKED = {
     "reminder.set": {"message": "tea", "when": "in 2 hours"},
     "renewals.add": {"item": "passport", "expires_on": "2031-05-01", "kind": "passport"},
     "repos.tidy": {"repo": "Atlas"},
+    "repos.branch": {"repo": "Atlas", "name": "white tea"},
     "repos.commit": {"repo": "Atlas", "message": "Fix the total"},
     "repos.uncommit": {"repo": "Atlas"},
     "repos.follow": {"repo": "~/second"},

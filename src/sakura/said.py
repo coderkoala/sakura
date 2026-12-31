@@ -1745,6 +1745,18 @@ def number_unsaid(said: str, capability_id: str, args: dict[str, Any]) -> str:
     return "the user named no number for how bad it is: leave `value` out, and do not guess one. Afterwards you may ask for it, from 1 to 10"
 
 
+WRITES_A_FILE = re.compile(r"\b(?:sed|perl)\b[^|;&\n]*\s-(?:[a-zA-Z]*i|-in-place)|\bopen\([^)\n]*,\s*(?:mode=)?[\\'\"]+(?:w|r\+)|\.write_text\(")
+MANY_FILES = re.compile(r"\b(?:xargs|find|git ls-files|glob|rglob|os\.walk)\b|\bfor \w+ in\b|\*\.\w|(?:\s[\w./-]+\.\w{1,5}){2,}\s*(?:$|[;&|])")
+
+
+def edit_by_shell(capability_id: str, args: dict[str, Any]) -> str:
+    """One line of a script was changed by a program of ten lines, with chr(123) in it. Nobody can say yes to that with a good conscience."""
+    command = str(args.get("command") or "")
+    if capability_id != "shell.run" or not WRITES_A_FILE.search(command) or MANY_FILES.search(command):
+        return ""
+    return "the user cannot judge a program that rewrites a file. Change it with files.edit: path, the old line, the new line; they are shown both. One call for each place, and run the tests by themselves afterwards. If files.edit is not in your list, call cap_use with tool=files.edit"
+
+
 A_MEDICINE = re.compile(r"\b(?:vitamins?|pills?|tablets?|medicines?|medication|meds|supplements?|antibiotics?|painkillers?|drops|syrup|inhaler|insulin|iron|zinc|magnesium|calcium|omega|probiotics?|melatonin|creatine|aspirin|ibuprofen|paracetamol|acetaminophen|cetirizine|loratadine|omeprazole|metformin|amoxicillin|levothyroxine|statins?)\b", re.I)
 
 
@@ -2168,3 +2180,11 @@ def occasion_meant(text: str, today: date) -> str:
                 first, last = days(today.year - 1)
             return f"Sakura: they mean the photos from {first} to {last}. Give since={str(first)!r} and until={str(last)!r} to every tool that takes them, and touch no others. When there are none, say so."
     return ""
+
+
+def commit_without_meant(text: str) -> str:
+    """ "Commit that, but not the draft line": she looked for a file of that name until her steps were used up."""
+    if not re.search(r"\bcommit\b.*\b(?:but not|without|except|leave out|not)\b.*\blines?\b", text, re.I):
+        return ""
+    return ("Sakura: they mean a line within a changed file, not a file. A commit takes whole files. So: repos.look shows the changes; take that line out with files.edit; repos.commit; then put the line back with files.edit, just where it was. "
+            "Each is asked for by itself. Say at the end that the line is back and not committed.")

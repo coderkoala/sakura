@@ -10,6 +10,7 @@ from unittest import mock
 
 from support import CODE_FOLDERS, make_app
 
+from sakura.said import commit_without_meant, edit_by_shell
 from sakura.instant import answer_now
 from sakura import repos as r
 from sakura.capabilities import is_sensitive_path
@@ -40,6 +41,53 @@ class ReposCase(unittest.TestCase):
 
     def git(self, *args, env=None):
         return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True, env={**os.environ, **(env or {})}).stdout
+
+    def do(self, tool, **args):
+        return self.app.executor.execute(tool, args, interactive_approver=lambda payload: True)
+
+    def test_who_wrote_a_line(self):
+        self.commit("tea.py", "TIMES = {'green': 2}\n", "Green tea")
+        self.commit("tea.py", "TIMES = {'green': 2, 'oolong': 3}\n", "Oolong")
+        done = self.do("repos.who", repo="Atlas", words="oolong")
+        self.assertEqual(done.status, "succeeded", done.error)
+        self.assertEqual([(each["file"], each["line"], each["who"], each["subject"]) for each in done.output["lines"]], [("tea.py", 1, "Me", "Oolong")])
+        self.assertEqual(done.output["first"]["subject"], "Oolong")
+        (self.repo / "tea.py").write_text("TIMES = {'green': 2, 'oolong': 4}\n")
+        said = r.who_lines(self.do("repos.who", repo="Atlas", words="oolong").output)
+        self.assertIn("not committed yet", said[0])
+        self.assertIn("Oolong", said[-1])
+        self.assertEqual(r.who_lines(self.do("repos.who", repo="Atlas", words="--help").output), ["No line has “--help”, and none ever had."])
+
+    def test_a_branch(self):
+        (self.repo / "a.py").write_text("x = 2\n")
+        waits = self.app.executor.execute("repos.branch", {"repo": "Atlas", "name": "white tea"}, actor="model", source="model", ctx=self.app.executor.context())
+        self.assertEqual(waits.status, "approval_required", waits.error)
+        self.assertIn("1 changed file not committed yet comes along", self.app.approvals.get(waits.approval_id)["preview"]["effect"])
+        hook = self.repo / ".git/hooks/post-checkout"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(f"#!/bin/sh\ntouch {self.tmp}/ran\n")
+        hook.chmod(0o755)
+        self.assertEqual(self.do("repos.branch", repo="Atlas", name="white tea").output["before"], "main")
+        self.assertEqual((self.git("branch", "--show-current").strip(), (self.repo / "a.py").read_text()), ("white-tea", "x = 2\n"))
+        self.git("commit", "-qam", "two")
+        self.assertFalse(self.do("repos.branch", repo="Atlas", name="main").output["new"])
+        (self.repo / "a.py").write_text("x = 3\n")
+        refused = self.do("repos.branch", repo="Atlas", name="white-tea")
+        self.assertEqual((refused.status, self.git("branch", "--show-current").strip(), (self.repo / "a.py").read_text()), ("failed", "main", "x = 3\n"), refused.error)
+        for wrong in ("-D", "a..b", "main", "x~1"):
+            self.assertNotEqual(self.do("repos.branch", repo="Atlas", name=wrong).status, "succeeded", wrong)
+        self.assertFalse((self.tmp / "ran").exists())
+
+    def test_a_commit_without_one_line(self):
+        self.assertIn("put the line back", commit_without_meant("Commit that, but not the draft line"))
+        for text in ("Commit that", "Commit all but not the notes file", "Draw a line, not a circle"):
+            self.assertEqual(commit_without_meant(text), "", text)
+
+    def test_no_program_to_change_a_line(self):
+        for command in ("sed -i 's/a/b/' kettle.py", "sed -E -i.bak 's/a/b/' kettle.py && grep b kettle.py", "python3 - <<'PY'\ns=open('kettle.py').read()\nopen('kettle.py','w').write(s)\nPY", "perl -pi -e 's/a/b/' x.py"):
+            self.assertIn("files.edit", edit_by_shell("shell.run", {"command": command}), command)
+        for command in ("sed -n 1,5p kettle.py", "python3 -m unittest -v", "git ls-files | xargs sed -i 's/a/b/'", "sed -i 's/a/b/' *.py", "sed -i 's/a/b/' one.py two.py", "python3 -c \"print(open('a.py').read())\"", "sort -i names.txt"):
+            self.assertEqual(edit_by_shell("shell.run", {"command": command}), "", command)
 
     def commit(self, name, text, subject, **more):
         path = self.repo / name

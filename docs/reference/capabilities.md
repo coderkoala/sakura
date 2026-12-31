@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 294 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 296 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -464,6 +464,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `repos.branch` | Make a new branch in a git repository and go to it, or go to one that is there. | `repo`, `name`\* | modify | model |
 | `repos.broke` | Find the commit since which a test fails: runs the tests at older commits, in a sandbox, like git bisect. Needs no approval and touches no file. | `repo`, `test` | read | no |
 | `repos.commit` | Commit changes in a git repository of the owner, for "commit the fix". All that changed, or only `files`. It is not pushed. | `repo`, `message`\*, `files` | modify | always |
 | `repos.deploys` | What was changed on other computers and when. | `days` | read | no |
@@ -478,6 +479,7 @@ An argument with `*` is needed.
 | `repos.tidy` | Delete local git branches whose commits are all in the main branch. | `repo` | destructive, modify | always |
 | `repos.uncommit` | Take back the last commit of a git repository; its changes stay in the files, ready to be committed again. For "undo my last commit". Not for one that was pushed. | `repo` | modify | always |
 | `repos.week` | Your own commits of the last days, in the repositories you named and those in your code folders. | `days` | read | no |
+| `repos.who` | Who changed a line of the code last, when and with which commit, and when the words first came in. | `repo`, `words`\* | read | no |
 
 ## review
 
