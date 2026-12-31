@@ -32,6 +32,7 @@ import post
 import reminders
 import sakura_side
 import voice
+import year
 from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, NO_MODEL, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, VOICE, WITH_GIFS, answer_in, days, gif_in, papers, pieces, request_for, take_gif, thinks_for, wanted_gif, without_tables
 from widgets import NOBODY
 
@@ -768,7 +769,7 @@ class Talking:
         week = [text for _kind, text in self.anywhere.together.headlines(place, channel, self.post.at(place)["before"])]
         going = self.still_open(place, channel)
         if week or going:
-            return "\n".join(["The last day was quiet." + (" From the week:" if week else ""), *(f"• {each}" for each in week[:5]), *(["What waits here:", *(f"• {each}" for each in going)] if going else [])])
+            return "\n".join(["In my notes the last day is empty." + (" From the week:" if week else ""), *(f"• {each}" for each in week[:5]), *(["What waits here:", *(f"• {each}" for each in going)] if going else [])])
         return "My notes of the last day are empty. Say \"water the tree\", or `/duel` somebody."
 
     def still_open(self, place: int, channel: int) -> list[str]:
@@ -813,12 +814,15 @@ class Talking:
         lines = "\n".join(f"- They said: {asked}\n- You said: {answer}" for asked, answer in self.lately.before(channel, who, time.time()))
         told = "\n".join(f"- {each}" for each in self.lately.earlier(channel, who, time.time()) if not play.HEAVY.search(each))
         notes = "\n\n".join(filter(None, (  # not among the rules: those stay the same from line to line, and the model server reads them only once
+            f"It is {year.moment_of(datetime.now())}. That is only so that you get no day wrong: do not mention it.",
             likes,
             f"What they told you earlier this evening. Come back to it only when it fits:\n{told}" if told else "",
             f"What was said just before, so that you know what \"it\" means. Do not repeat it:\n{lines}" if lines else "")))
         rules = f"{play.BANTER}\n{NO_GUESSES}" + (f"\n{mood}" if mood else "") + (play.RECALL if recalls else "")
         said = play.banter_in(await self.ask_model([], f"{notes}\n\nWhat they say now:\n{question}" if notes else question, rules, THINKS_IN_BANTER), owner, f"{question} {told} {lines}")
         said = play.pick(guard.SECRET) if guard.tells_rules(said, play.BANTER) else play.pick(guard.KIND) if guard.is_mean(said) else play.pick(play.HARMLESS if play.ODD.search(question) and not mood else feelings.HERE if mood else play.GO_ON) if play.LOOKS.search(said) and not play.LOOKS.search(question) else guard.without_addresses(said)
+        if not self.lately.may_ask(channel, said.rstrip(" \"'”").endswith("?")) and not sad:  # to somebody sad she may say "tell me about her"
+            said = play.without_question(said)
         lent = said and play.ODD.search(question) and not mood and not feelings.is_serious(question) and self.lately.may_say_whose(channel) and random.random() < 0.25
         return f"{said} {play.pick(play.BORROWED).format(owner=owner)}" if lent else said
 

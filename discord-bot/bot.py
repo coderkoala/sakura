@@ -83,7 +83,7 @@ MAY_PING = re.compile(r"(?:please )?(?:you (?:may|can)|i want you to) (?:remind|
 FINISHED = re.compile(r"(?:i )?(?:did it|did that|done|finished|already did)[.!]*", re.I)
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
-_ALL = r"(?:sakura|everybody|everyone|all|you|guys|friends|folks|to (?:you|all|us|everybody|everyone)(?: all)?|from [\w' ]{1,30}|\d{4})"
+_ALL = r"(?:sakura|again|once more|too|my (?:dear|love|friends?|flower)|everybody|everyone|all|you|guys|friends|folks|to (?:you|all|us|everybody|everyone)(?: all)?|from [\w' ]{1,30}|\d{4})"
 NEW_YEAR = re.compile(rf"\W*(?:(?:hey|hi|hello)\b\W*)?(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*\W*", re.I)
 HAS_ENOUGH = ("```", "-# I remember", '"Sakura, ', "`/")  # an answer with one of these gets no tip below it: a program, a note, or the name of a game
 TREE_STANDS = 3600  # seconds in which somebody who waters the tree gets a line, and not the whole picture again
@@ -637,7 +637,9 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.day.turn(place, when, now.timestamp())
         if when == "last" and not wrong and words:  # the page says it already
             line = ""
-        await message.channel.send("\n".join(filter(None, (line, words)))[:2000], view=view)
+        if not words and just_now:  # its buttons hang a few lines further up
+            view = None
+        await message.channel.send("\n".join(filter(None, (line, words)))[:2000], **({"view": view} if view else {}))
         return True
 
     async def about_the_paper(self, message: discord.Message) -> bool:

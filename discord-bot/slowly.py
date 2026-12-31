@@ -170,12 +170,13 @@ class Slowly:
     async def about_the_breakfast(self, message: discord.Message) -> bool:
         """ "Good morning" on the first morning of the year: whoever says it in a server sits down at the table. It is cleared at noon, and stands in no file."""
         now, who = datetime.now(), message.author
-        if message.guild is None or not year.is_breakfast(now) or not year.MORNING.fullmatch(said := self.without_me(message.content)) or self.is_no_time_for_games(message, said):
+        if message.guild is None or not year.is_breakfast(now) or not (hello := year.MORNING.fullmatch(said := self.without_me(message.content))) or self.is_no_time_for_games(message, said):
             return False
         table = self.breakfast.setdefault((message.guild.id, now.year), {})
         free = [each for each in year.BREAKFAST if each not in [dish for _name, dish in table.values()]] or year.BREAKFAST
         name = discord.utils.escape_markdown(guard.name(who.display_name))
-        dish = table[who.id][1] if who.id in table else random.choice(free)
+        asked = (hello["dish"] or "").lower().replace("breakfast", "")
+        dish = f"{asked}, as ordered" if asked else table[who.id][1] if who.id in table else random.choice(free)
         sit = [each for number, each in table.items() if number != who.id][-12:]
         if not self.post.out(who.id):  # who wants to stand in no newspaper eats in peace
             table[who.id] = (name, dish)

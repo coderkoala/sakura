@@ -130,13 +130,20 @@ def letter_of(gave: list[tuple[str, str]]) -> str:
 MEANT = re.compile(r"(?:the )?(?:(?:year )?(?P<year>\d{4})|(?:1(?:st)?(?: of)? jan(?:uary)?|jan(?:uary)? 1(?:st)?)(?:,? (?P<of>\d{4}))?|(?P<eve>new year['’]?s? eve)|new year['’]?s? day|midnight (?:on |of )?(?:31(?:st)?(?: of)? dec(?:ember)?|dec(?:ember)? 31(?:st)?)|(?:31(?:st)?(?: of)? dec(?:ember)?|dec(?:ember)? 31(?:st)?),?(?: at)? midnight)", re.I)
 
 
-MORNING = re.compile(r"\W*(?:(?:hey|hi|hello|happy new year)\W+(?:and )?(?:a )?)?good morning(?: (?:everybody|everyone|every one|all|you all|sakura|guys|friends|folks|world|to (?:you )?all|to everybody|to everyone))*\W*", re.I)
+MORNING = re.compile(r"\W*(?:(?:hey|hi|hello|happy new year)\W+(?:and )?(?:a )?)?(?:good morning?|morning?|gm)(?:,? (?:everybody|everyone|every one|all|you all|sakura|guys|friends|folks|world|to (?:you )?all|to everybody|to everyone))*(?:\W+(?:is there|do (?:we|you) have|can i have|got)(?: any| some| a)?(?: cup of| hot)? (?P<dish>coffee|tea|cocoa|toast|pancakes|cake|breakfast)(?: left| for me| here)?(?: please)?)?\W*", re.I)
 BREAKFAST = ("warm bread with honey", "the last three pancakes", "tea, and the good cup", "an egg with a hat on", "toast, cut into stars", "porridge with far too much cinnamon", "an orange that somebody has peeled for you", "cocoa, although nobody is cold", "a slice of yesterday's cake", "soup, for brave people", "waffles in the shape of a small year", "rice pudding with a cherry")
 
 
 def is_breakfast(now: datetime) -> bool:
     """The first morning of the year."""
     return (now.month, now.day) == (1, 1) and 5 <= now.hour < 12
+
+
+def moment_of(now: datetime) -> str:
+    """ "Friday afternoon", without numbers. The model has no clock, and calls a Friday Sunday."""
+    part = next(name for hour, name in ((5, "night"), (12, "morning"), (18, "afternoon"), (23, "evening"), (24, "night")) if now.hour < hour)
+    day = " of New Year's Day" if (now.month, now.day) == (1, 1) else " of New Year's Eve" if (now.month, now.day) == (12, 31) else ""
+    return f"{now:%A} {part}{day}"
 
 
 def table(who: str, sit: list[tuple[str, str]], dish: str, year: int) -> str:

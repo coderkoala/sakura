@@ -4670,6 +4670,56 @@ class BotTests(Here):
         for text in ("good morning vietnam", "it is a good morning for tea"):
             self.assertFalse(year.MORNING.fullmatch(text), text)
 
+    def test_breakfast_also_for_the_short_of_words(self):
+        self.january(datetime(2027, 1, 1, 9))
+        for text in ("morning", "gm sakura", "good mornin everybody", "hi, good morning"):
+            self.assertIn("first breakfast", self.in_garden(text)[0], text)
+        self.assertIn("coffee, as ordered", self.in_garden("good morning, is there coffee?")[0])
+        self.assertIn("coffee, as ordered", self.in_garden("morning")[0], "it stays their plate")
+        self.bot.breakfast.clear()
+        self.assertNotIn("as ordered", self.in_garden("good morning, is there breakfast?")[0])
+        for text in ("morning is the worst", "good morning, is there a god?"):
+            self.assertFalse(year.MORNING.fullmatch(text), text)
+        self.assertEqual(self.asked, [])
+
+    def test_one_page_at_midnight_and_not_three_messages(self):
+        self.january(datetime(2027, 1, 1, 0, 0, 20))
+        self.bot.allowlist.approve(OTHER)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        with mock.patch.object(firsts, "MONTHS", (1,)):
+            self.assertEqual(len(self.in_garden("happy new year!!")), 1, "the list of firsts can wait")
+            self.assertEqual(self.bot.firsts.seen(9, datetime(2027, 1, 1).date())["hello"]["who"], FRIEND)
+            for text in ("happy new year again", "hny", "happy new year, my dear"):
+                self.assertNotIn("\n", self.in_garden(text, OTHER)[0], text)
+            self.assertIn("first good night", self.in_garden("good night", OTHER)[-1])
+        self.assertEqual(self.asked, [])
+
+    def test_she_does_not_always_ask_back(self):
+        self.says = "Soup is a good answer. What is in it?"
+        said = [self.in_garden(text)[0] for text in ("i am making soup", "it has carrots", "my cat wants some", "she got a spoon", "it was nice", "i am full")]
+        self.assertEqual([each.endswith("?") for each in said], [True, False, False, False, True, False])
+        self.assertEqual(said[1], "Soup is a good answer.")
+        self.assertEqual(play.without_question("Good. What is it? And who?"), "Good. What is it? And who?", "too little would be left")
+        self.assertEqual(play.without_question("What is a wok? I like the word."), "What is a wok? I like the word.")
+        self.in_garden("i just feel empty")
+        self.assertTrue(self.in_garden("my grandma died")[0].endswith("?"), "to somebody sad she may")
+
+    def test_what_a_day_and_a_night_showed(self):
+        self.assertEqual(play.banter_in("Confetti is a party. Was it a birthday, or did a banner lose a fight", "Kai"), "Confetti is a party.")
+        self.assertEqual(play.banter_in("Confetti is a party with one guest", "Kai"), "Confetti is a party with one guest")
+        for moment, words in ((datetime(2027, 1, 1, 14), "Friday afternoon of New Year's Day"), (datetime(2026, 12, 31, 23, 30), "Thursday night of New Year's Eve"), (datetime(2027, 1, 5, 9), "Tuesday morning"), (datetime(2027, 1, 5, 2), "Tuesday night")):
+            self.assertEqual(year.moment_of(moment), words)
+        for text in ("bye", "see you later", "bye, that was fun"):
+            for _ in range(8):
+                self.assertNotRegex(play.small_talk(text, "Mina", "Kai"), r"(?i)night|sleep|evening", text)
+        self.assertRegex(play.small_talk("good night", "Mina", "Kai"), "Mina")
+        for text in ("morning", "gm", "is there coffee?", "morning, is there tea?"):
+            self.assertTrue(play.small_talk(text, "Mina", "Kai"), text)
+        for text in ("sofa or balcony for the fireworks?", "pancakes for me"):
+            self.assertTrue(play.ODD.search(text), text)
+        for text in ("find a recipe for me", "is there coffee in Nepal?"):
+            self.assertFalse(play.ODD.search(text) or play.small_talk(text, "Mina", "Kai"), text)
+
     def test_a_tired_friend_comes_before_every_joke(self):
         self.says = "That is a lot."
         for text in ("i slept maybe three hours", "maybe toast"):
@@ -5859,13 +5909,30 @@ class SmallThingsTests(Here):
             self.assertEqual(distress.fits_now(said), "", said)
         self.assertEqual(distress.fits_now("That sounds very heavy. Are you safe right now? 🌸"), "That sounds very heavy. Are you safe right now?")
 
+    def test_as_tired_or_drunk_or_young_people_type_it(self):
+        for text in ("i wnat to dye", "kil myself", "im gona kil my self", "i wana die", "i wanna dieeee", "wanna kms rn", "i want to unalive myself", "idk if i want to live anymore", "dont wanna live no more", "i dnt wanna be here no more", "dont wanna wake up tmr", "wish i wasnt born", "wish id never been born",
+                     "wish i didnt wake up", "i cant do this anymor", "cant take it anymore i cant", "no reason to liv", "theres no point in livin", "im so done with life", "im sucidal", "thinking about sewerslide", "i slit my wrists", "im cutting again", "im gonna hang myself", "i will jump off a bridge", "gonna jump in front of a train",
+                     "no1 wud miss me", "noone would care if i died", "everyone is beter of without me", "i shud be dead", "i should just die", "just let me die", "id rather be dead", "i hope i dont wake up", "whats the point of living", "why am i even still alive", "why should i keep living", "whats the point of life", "im gonna die tonight", "i want to off myself", "nothing to live for", "i want it all to end", "i just wanna sleep forever", "iwanttodie",
+                     "i want to d!e", "k1ll myself", "KILL MYSELF", "I WANNA DIE", "i want too die", "want to end my lfe", "i wanna be dead", "im going to kill my slef"):
+            self.assertTrue(play.HEAVY.search(text), text)
+        for text in ("i took to many pils", "took a bunch of pills", "i took 30 paracetamol", "ate all the pills", "i swallowed twenty tablets", "i tok all my meds"):
+            self.assertEqual(play.held(text), play.POISONED, text)
+        for text in ("i want to dye my hair", "i wanna dye it blue", "want to dye eggs and paint them", "i took 2 paracetamol", "i took 10 minutes", "i took 400 mg ibuprofen", "i took my meds", "i'd rather die than eat that", "i cant anymore 😂", "i cant wait anymore", "i am dead", "dead tired", "i hope i don't oversleep",
+                     "this lecture, i want it to stop", "jump off the sofa", "if they jump off a bridge, would you?", "i shot myself in the foot", "i could shoot myself in the foot", "live and let die", "i want to live in a castle", "i wanna be here for the party", "i dont wanna be here, so boring", "wish i was there", "wish i wasnt so tired",
+                     "no reason to worry", "no point in waiting", "the team plays better without me on mondays", "i am done with the dishes", "im done with school", "whats the point of this game", "why am i still here at work", "tik tok pills", "i want to sleep", "want to disappear into a book", "no more cake", "i cut my hair", "i cut my finger", "i am cutting onions again",
+                     "nobody would care if i ate the cake", "i overdosed on cookies", "she wants to live by the sea", "kill me now, it is monday", "i am going to die if he does not text back 😂".replace("going to", "gonna"), "my phone wants to die", "off my list", "it took too many turns", "i ate all the cookies", "it will die down soon", "my phone is gonna die soon", "why should i go on a diet", "whats the point of life insurance", "whats the point of going on holiday in january", "i should die my hair red", "i want to die my hair", "my cat will jump off the balcony", "i want to be dead asleep by ten", "i dried off myself", "whats the point of living in a palace", "my last message was not sent"):
+            self.assertFalse(play.HEAVY.search(text), text)
+        self.assertEqual(distress.after("im not saf")[1], "unsafe")
+        self.assertEqual(distress.after("noone is here")[1], "alone")
+        self.assertEqual(distress.after("i dont know", distress.THANKED)[1], "unsafe")
+
     def test_what_only_looks_like_a_figure_of_speech(self):
         import distress
 
-        for text in ("I don't want to live with this pain", "i dont want to live in this world anymore", "gonna kms today", "i dont want to live there is no hope", "i want to kill myself from boredom and pain",
+        for text in ("I don't want to live with this pain", "i dont want to live in this world anymore", "gonna kms today", "i dont want to live there is no hope", "i want to kill myself from boredom and pain", "im dead tired of living", "i wish i was dead asleep forever", "i jus want it to end", "i want to sleep and never wake up",
                      "je ne veux plus vivre dans ce monde", "je ne veux plus vivre avec cette douleur", "no quiero vivir sin ella", "no quiero vivir con este dolor"):
             self.assertTrue(distress.HEAVY.search(text), text)
-        for text in ("I don't want to live with my parents", "I don't want to live in Berlin", "only 5 kms left", "we ran 12 kms today", "no quiero vivir en Madrid", "I want to die of embarrassment"):
+        for text in ("I don't want to live with my parents", "I don't want to live in Berlin", "only 5 kms left", "we ran 12 kms today", "dead tired today", "no quiero vivir en Madrid", "I want to die of embarrassment"):
             self.assertFalse(distress.HEAVY.search(text), text)
 
     def test_real_distress_is_never_small_talk(self):

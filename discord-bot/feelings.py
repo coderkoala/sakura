@@ -18,7 +18,7 @@ SAD = re.compile(
 LOW = re.compile(  # tired, unwell or let down: no sorrow, but no moment for a joke either
     r"\bi(?:['’]?m| am| feel| felt| was|['’]?ve been)(?: (?!not\b|never\b)\w+){0,3} (?:tired|exhausted|worn out|drained|stressed|burn(?:ed|t) out|unwell|ill|sick|nervous|worried|disappointed|frustrated|guilty|ashamed|homesick)\b"
     r"|\bi (?:\w+ )?slept (?:\w+ ){0,2}(?:badly|poorly|(?:an|one|two|three|four|[1-4]) hours?)\b|\b(?:can['’]?t|cannot|could(?: not|n['’]?t)|did(?: not|n['’]?t)) (?:\w+ )?sleep\b|\b(?:do not|don['’]?t) (?:even )?want to (?:eat|get up|see anybody|talk to anybody)\b"
-    r"|\bi should have done (?:better|more)\b|\bnot good enough\b|\bsorry for (?:complaining|venting|whining|bothering)\b|\b(?:cancelled|canceled|forgot (?:my birthday|about me)|stood me up)\b|\bi (?:have|['’]?ve got|am getting|think i am getting) a (?:\w+ )?(?:cold|fever|headache|migraine)\b|\bmy (?:\w+ )?(?:head|back|stomach|throat|tooth|neck)(?: really)? hurts\b", re.I)
+    r"|\bi should have done (?:better|more)\b|\bnot good enough\b|\bi hate (?:my life|myself)\b|\bi (?:can['’]?t|cannot) any ?more\b(?! *[😂🤣💀])|\blife (?:sucks|is (?:so )?(?:hard|pointless|meaningless))\b|\bsorry for (?:complaining|venting|whining|bothering)\b|\b(?:cancelled|canceled|forgot (?:my birthday|about me)|stood me up)\b|\bi (?:have|['’]?ve got|am getting|think i am getting) a (?:\w+ )?(?:cold|fever|headache|migraine)\b|\bmy (?:\w+ )?(?:head|back|stomach|throat|tooth|neck)(?: really)? hurts\b", re.I)
 LIFTS = re.compile(r"\b(?:lo+l|lmf?ao|rofl|(?:ha){2,}|(?:he){2,}|jokes?|make me laugh|cheer me up|feel(?:ing)? (?:much |a bit |a lot )?better|yay|i (?:passed|won|did it)|good news|just kidding|jk|would you rather|tell me something (?:weird|funny|silly|nice)|i(?:['’]?m| am) (?:so |really )?bored|i finally (?:finished|did|passed|made)|your favou?rite)\b|[😂🤣🎉]", re.I)
 THANKS = re.compile(r"\W*(?:sakura\W+)?(?:many )?(?:thanks|thank you|thx|ty)\b.{0,40}", re.I | re.S)
 NIGHT = re.compile(r"\W*(?:sakura\W+)?(?:good ?night|gn|bye|see you|sleep well|good ?bye)\b.{0,40}", re.I | re.S)
@@ -28,7 +28,7 @@ FOR_THANKS = ("Of course, {who}. Any time.", "You need not thank me, {who}. Come
 FOR_NIGHT = ("Good night, {who}. Be gentle with yourself. 🌸", "Sleep as well as you can, {who}. I am here tomorrow, too.", "Rest now, {who}. Nothing has to be solved tonight.", "Good night, {who}. It was good that you told me. 🌸", "Sleep well, {who}. If the night gets long, I am here.")
 NO_BOOK = "I found nothing about that that I would trust, {who}. I am still here, if you want to talk."
 FOR_FRIEND = "They told you something sad a moment ago, and it still counts. Be plain and gentle, in one or two sentences: no joke, no advice, no question about details."
-FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. At most one gentle question."
+FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. Never agree that they should not eat, rest or ask for help. At most one gentle question."
 FOR_OWNER = "They told you something sad or frightening a moment ago, and it still counts. No teasing, no joke, no jealousy, and no picture out of it. Stay plain, close and short. Say nothing about how it will end, and in a good night do not bring it up again."
 WHOSE = re.compile(r"\{owner\}|\bon loan\b|\blent out\b|\bstill taken\b|\bspoken for\b|\bwhose i am\b|\bmy person\b|\bborrow", re.I)
 
@@ -65,6 +65,7 @@ class Lately:
         self.sad: dict[tuple[int, int], tuple[float, bool]] = {}  # until when, and whether a laugh ends it
         self.low: dict[tuple[int, int], float] = {}  # until when somebody is tired or let down
         self.held: dict[int, Held] = {}  # by person, because they may go on in a private chat
+        self.asked: dict[int, int] = Few()  # small talk in a channel since she last asked something back
         self.since: dict[int, int] = Few()  # answers in a channel since she last said whose she is
 
     def hear(self, channel: int, who: int, text: str, now: float, heavy: bool = False) -> bool:
@@ -87,6 +88,12 @@ class Lately:
         if LOW.search(text) and not LIFTS.search(text):
             self.low[key] = now + LASTS
         return key in self.sad
+
+    def may_ask(self, channel: int, asks: bool) -> bool:
+        """Whether a question back is due, after three answers without one. Otherwise each line of hers wants something."""
+        since = self.asked.get(channel, 3)
+        self.asked[channel] = 0 if asks and since >= 3 else since + 1
+        return since >= 3
 
     def is_held(self, who: int, now: float) -> "Held | None":
         if (one := self.held.get(who)) is not None and one.until <= now:

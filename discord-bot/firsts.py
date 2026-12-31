@@ -44,10 +44,10 @@ class Firsts(Kept):
         return "" if kind in self.seen(place, today) else kind
 
     def note(self, place: int, kind: str, who: int, name: str, today: date) -> str:
-        """Writes it down. With the very first one comes a line about the list."""
+        """Writes it down. With the very first one comes a line about the list, but not with a greeting: at midnight there is enough to read, so the next one brings it."""
         new = {"who": who, "name": name[:40], "day": today.isoformat()}
         self.write({**self.kept, str(place): {"year": today.year, "seen": {**self.seen(place, today), kind: new}}})
-        return NOTED.format(what=FIRSTS[kind][1].split(" ", 1)[1], year=today.year, who=name) if len(self.seen(place, today)) == 1 else ""
+        return NOTED.format(what=FIRSTS[kind][1].split(" ", 1)[1], year=today.year, who=name) if kind != "hello" and len(self.seen(place, today).keys() - {"hello"}) == 1 else ""
 
     def show(self, place: int, today: date, clean: Any = str) -> str:
         seen = self.seen(place, today)

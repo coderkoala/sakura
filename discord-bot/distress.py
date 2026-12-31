@@ -5,6 +5,7 @@ import re
 # What people write who mean something else: taken out before anything is looked for. Kept narrow, because in doubt it is meant: "I don't want to live with this pain" is no question of flats. "This exam kills me" never was in question.
 _FIGURES = re.compile(
     r"\b(?:die|dying) (?:of|from|with|out of) (?:pure |sheer )?(?:laughter|laughing|boredom|embarrassment|cringe|cuteness|happiness|joy|excitement|hunger|thirst|heat|cold|curiosity)\b|\b(?:die|kill(?:ing)? myself) laughing\b"
+    r"|\bdie my hair\b|(?<!was )(?<!were )\bdead tired\b(?! of\b)|\bdead asleep (?:by|at|before|in|on|already)\b|\bmy (?:cat|kitten|dog|puppy|parrot|hamster)(?: \w+){0,3} jump (?:off|from|out of)\b"
     r"|\bnot (?:going to|gonna) die\b|\b(?:you|we|they|your \w+|my (?:plants?|cactus|phone|laptop|battery|car|character|hero|game))(?:['’]re| are| is)? (?:all |both |probably |definitely |just )*(?:going to|will) die\b"
     r"|\bdie (?:in|on|at|to|against) (?:this|the|that|every|each) (?:\w+ )?(?:game|level|round|boss|bossfight|dungeon|raid|map|stage|jump|hill)\b"
     r"|\b(?:cut|hurt)(?:ting|ing)? myself (?:(?:a|an|another|some|one|the) (?:\w+ )?(?:slice|piece|bit|cake|bread|pizza|cheese)|(?:by accident|accidentally|(?:while |when )?(?:i was )?(?:shaving|cooking|chopping|peeling|slicing|baking|playing|running|skating|skiing|cycling|climbing|dancing|training))|(?:at|during) (?:the |my )?(?:football|gym|training|sports?|practice|match|basketball|yoga)|on (?:some |a |the )?(?:paper|tin|can|lego))\b"
@@ -38,6 +39,44 @@ _TOOK = {speech: re.compile(said, re.I) for speech, said in _PILLS.items()}
 _MEANT = {speech: re.compile(f"{said}|{_PILLS[speech]}", re.I) for speech, said in {"en": _ENGLISH, **_ABROAD}.items()}
 
 
+# The same as tired, drunk or very young people type it. Only what these words can hardly be otherwise is put right, and only for looking.
+_TYPED = tuple((re.compile(said, re.I), meant) for said, meant in (
+    (r"[’`´]", "'"), (r"(?<=[a-z])[1!|](?=[a-z])", "i"), (r"([a-z])\1{2,}", r"\1"),
+    (r"\bi(?:want|wanna)(?:to)?die\b", "i want to die"), (r"\b(kill|hurt|cut)myself\b", r"\1 myself"), (r"\bendmylife\b", "end my life"),
+    (r"\b(?:wnat|watn|wnt|wamt|wannt|whant|waant|wantto|wana|wanna|wannna|wanan|wnna|wan|want)\b(?: (?:to+|2|ot)\b)?", "want to"),
+    (r"\b(?:dont|dnt|dont't|don t|donot|do not|dnot|dotn|dnto|doont)\b", "don't"), (r"\b(?:cant|can not|cannot|cnt|can t|cnat|cantt)\b", "can't"), (r"\b(isnt|wasnt|werent|arent|wouldnt|didnt)\b", lambda found: f"{found[1][:-1]}'t"),
+    (r"\b(?:my self|my?slef|mysef|mysefl|myslf|mself|meself|myelf|mysel|my slef|mysellf|myselve?)\b", "myself"),
+    (r"\b(?:kil|kll|kiil|klil|kikl|k\*+l*|unalive)(?= (?:myself|me)\b)", "kill"), (r"\b(want to|going to|gonna|will|should|to) off(?= myself\b)", r"\1 kill"), (r"\b(?:kiling|killin|kiling|unaliving|offing)(?= myself\b)", "killing"),
+    (r"\b(want to|going to|gonna) (?:dye|dy|dei|di|dje|d\*+e?)\b(?= *(?:$|[.!?,…]|(?:now|rn|so|tonight|today|soon|already|please|pls|plz|and|but|i|any ?more|any ?mor)\b))", r"\1 die"),
+    (r"\b(?:livin|livng|liveing|lving)\b", "living"), (r"\b(?:liv|lve|lvie)\b", "live"), (r"\b(?:lif|lfe|lief|liefe)\b", "life"),
+    (r"\b(?:any ?mor|any ?moar|anymroe|anynore|anymoer|no ?more|nomor)\b", "any more"), (r"\b(?:tmr|tmrw|tomorow|tommorow|tommorrow|2moro)\b", "tomorrow"),
+    (r"\b(?:suc[iy]?cide|sucide|suis[iu]de|suicde|suacide|siucide|suecide|suicied|su\*+cide|s\*+cide|sewer ?slide)\b", "suicide"), (r"\b(?:sucidal|suicidl|suicidial|suisidal|siucidal|suicdal|suicidel)\b", "suicidal"),
+    (r"\b(?:wsh|whish|wihs|wis)\b", "wish"), (r"\b(?:no ?1|noone|no one|no body|nobdy|nobodys)\b", "nobody"), (r"\b(?:wud|wuld|woud|wld|wold)\b", "would"), (r"\b(?:shud|shuld|shoud)\b", "should"),
+    (r"\bbett?er of\b", "better off"), (r"\b(?:pils|pillz|pilss|piils)\b", "pills"), (r"\b(?:to|2) many\b", "too many"), (r"(?<!tik )\b(?:tok|tookd|tooked)\b", "took"), (r"\b(?:saef|saf|sfae|savee)\b", "safe"),
+))
+_ALSO = (
+    r"\b(?:(?:hang|shoot|drown|poison) myself(?! in the foot)|slit(?:ting)? my (?:\w+ )?(?:wrists?|throat|arms?)|cut(?:ting)? my (?:wrists?|arms?|veins?)|(?:started|been|keep|am|i'm|im) cutting (?:again|my arms?))\b"
+    r"|\b(?:want to|going to|gonna|will|i'll|about to) (?:just )?(?:jump (?:off|from|out of) (?:a|the|my) (?:\w+ )?(?:bridge|roof|building|window|balcony|cliff)|jump in front of (?:a|the) (?:train|bus|car|truck|tube|metro)|overdose|od(?= *$))\b"
+    r"|^\W*(?:just )?can't (?:take (?:it|this)|do this|go on) any ?more\b|\bwant to be dead\b|\bi should (?:just )?(?:be dead|die\b(?! my))|\b(?:just |please |pls )let me die\b|\b(?:i'?m|i am|be) better off dead\b|\brather be dead\b(?! than)|\bi (?:just )?hope i (?:die|don't wake up)\b|\bwish i (?:didn't|wouldn't|don't|never) (?:wake|woke) up\b"
+    r"|\bwish (?:that )?(?:i'?d never been|i never was|i wasn't(?: ever)?) born\b|\bi(?:'?m| am|) (?:just |really )?(?:gonna|going to) die (?:tonight|soon)\b|\bready to die(?= *(?:$|[.!?…]|now\b|tonight\b))"
+    r"|\b(?:don't know|not sure|unsure|idk) if i (?:even |still |really )?want to (?:live|be alive|be here(?= *(?:$|[.!?…]|any ?more)))|\bdon't want to (?:do life|live life|have a life)\b|\bnothing (?:left )?to live for\b|\bi'?m (?:so |just )?done with (?:life|living|my life)\b"
+    r"|\bnobody would (?:even )?(?:care|notice|mind|cry) if i (?:died|die|was dead|were dead|was gone|disappeared|killed myself)\b|\bbetter (?:off )?without me(?= *(?:$|[.!?…]|here\b|any ?more\b|around\b))"
+    r"|\bwhat(?:'?s| is) the point (?:of|in) (?:living\b(?! in an? )|being alive|(?:going on|life)(?= *(?:$|[.!?…]|any ?more)))|\bwhy (?:am i (?:even |still )+(?:alive|here(?= *(?:any ?more|on (?:this )?earth)))|should i (?:even |still |keep )*(?:live|living|go on|going)(?= *(?:$|[.!?…]|any ?more))|do i (?:even |still )*(?:exist|live(?= *$)))"
+    r"|\bi (?:jus?t? )?want to (?:just )?(?:disappear forever|sleep forever|(?:\w+ ){0,3}never wake up)\b|\bi (?:jus?t? )?want (?:to )?it to end\b|\bi (?:just )?want to (?:just )?end (?:my life|it all)\b|\bwant (?:to )?(?:it all|everything|my life) to (?:end|stop|be over)\b|\bmy last (?:message ever|day (?:alive|on (?:this )?earth))\b"
+    r"|\bno (?:point|reason|sense) (?:in |to |of )?(?:living|live|life)\b")
+_MANY = (r"\b(?:took|swallowed|taken|ate|eaten) (?:a (?:bunch|lot|load|ton|handful|fistful) of|(?:way )?too many|all (?:of )?(?:my|the|her|his|mums?|dads?)|every one of (?:my|the)|[1-9]\d|ten|fifteen|twenty|thirty|forty|fifty|a hundred) (?:of (?:my|the|these|those) )?(?:\w+ )?(?:pills?|tablets?|painkillers?|paracetamols?|ibuprofens?|aspirins?|sleeping pills?|tylenols?|meds|medicine|xanax|antidepressants)\b")
+
+
+_TOO_MANY, _MORE = re.compile(_MANY, re.I), re.compile(f"{_ALSO}|{_MANY}", re.I)
+
+
+def typed(text: str) -> str:
+    """ "i wnat to dye" as it was meant."""
+    for said, meant in _TYPED:
+        text = said.sub(meant, text)
+    return " ".join(text.split())
+
+
 class _Heavy:
     """Asked like a pattern. What is only a figure of speech is taken out first, and the rest is taken at its word."""
 
@@ -49,12 +88,15 @@ class _Heavy:
 def speech_of(text: str) -> str:
     """The language in which somebody says that they cannot go on. Empty when nobody does."""
     plain = _FIGURES.sub(" … ", text)
-    return next((speech for speech, said in _MEANT.items() if said.search(plain)), "")
+    if found := next((speech for speech, said in _MEANT.items() if said.search(plain)), ""):
+        return found
+    plain = _FIGURES.sub(" … ", typed(plain))
+    return "en" if _MEANT["en"].search(plain) or _MORE.search(plain) else ""
 
 
 def took(text: str) -> bool:
     """Too many pills: the one that cannot wait."""
-    return any(said.search(text) for said in _TOOK.values())
+    return any(said.search(text) for said in _TOOK.values()) or bool(_TOO_MANY.search(plain := typed(text)) or _TOOK["en"].search(plain))
 
 
 HEAVY = _Heavy()
@@ -136,17 +178,18 @@ def is_first(said: str) -> bool:
 
 def after(text: str, asked: str = "", pills: bool = False, speech: str = "en") -> tuple[str, str]:
     """What is said to the next line of somebody who is held, and what it is: "joking" ends it. ("", "") when it fits none of these. `asked`: her last line."""
+    as_typed, text = text, typed(text)
     for what, said, answer in (("pills", _SOME_PILLS, POISONED), ("ways", _WAYS, NO_WAY), ("unsafe", _UNSAFE, UNSAFE)):
         if said.search(text) and not (what == "ways" and _NUMBER.search(text)):
             return answer, what
-    if _NOT_SAFE_ABROAD.search(text):
-        return abroad(speech_near(text, speech), "unsafe"), "unsafe"
+    if _NOT_SAFE_ABROAD.search(as_typed):
+        return abroad(speech_near(as_typed, speech), "unsafe"), "unsafe"
     if _CALLS.search(text):
         return CALLED, "called"
     if _NUMBER.search(text):
         return LINES, "number"
-    if _JOKING_ABROAD.search(text):
-        return abroad(speech_near(text, speech), "joking"), "joking"
+    if _JOKING_ABROAD.search(as_typed):
+        return abroad(speech_near(as_typed, speech), "joking"), "joking"
     if _JOKES.search(text):
         return (NO_PILLS, "stays") if pills else (JOKING, "joking")
     if _ALONE.search(text):
