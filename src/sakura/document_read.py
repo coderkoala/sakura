@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path, off_limits, resolve_path
-from .documents import _extract_text, _is_secret_like, _Skip
+from .documents import EXTRACTOR_EXTENSIONS, _extract_text, _is_secret_like, _Skip
 from .privacy import redact_secrets
 from .verify import VerificationResult
 from .words import visible
@@ -32,10 +32,11 @@ def _document(args: dict[str, Any], ctx: CapabilityContext) -> Path:
 def _read(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     path = _document(args, ctx)
     try:
-        text = redact_secrets(visible(_extract_text(path)[0]))[0].strip()
+        text = redact_secrets(visible(_extract_text(path)[0]))[0].strip("\n").rstrip()
     except _Skip as exc:
         raise CapabilityError(f"{path.name} cannot be read: {WHY.get(str(exc), str(exc))}") from exc
-    lines = [" ".join(line.split()) for line in text.splitlines()]
+    plain = path.suffix.lower() not in EXTRACTOR_EXTENSIONS  # in YAML and Python the space at the beginning of a line has a meaning
+    lines = [line.rstrip() if plain else " ".join(line.split()) for line in text.splitlines()]
     text = "\n".join(line for at, line in enumerate(lines) if line or (at and lines[at - 1]))
     parts = max(1, -(-len(text) // PART))
     if args["part"] > parts:

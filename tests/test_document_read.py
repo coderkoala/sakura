@@ -47,6 +47,13 @@ class ReadingTests(unittest.TestCase):
         for asked in ("how many words does essay.md have", "how many words are in my essay"):
             self.assertIsNone(answer_now(self.app, asked), asked)
 
+    def test_a_configuration_keeps_its_indentation_and_not_its_passwords(self):
+        text = "services:\n  pihole:\n    ports: ['8096:80']\n    environment:\n      WEBPASSWORD: hunter2\n      TZ: Asia/Kathmandu\n"
+        (self.home / "Documents/compose.yml").write_text(text)
+        self.assertEqual(self.read("Documents/compose.yml").output["text"], text.replace("hunter2", "<redacted-secret>").rstrip())
+        (self.home / "Documents/a.py").write_text("def f():\n    token = next(words)\n    return token\n")
+        self.assertIn("\n    return token", self.read("Documents/a.py").output["text"])
+
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_a_pdf(self):
         (self.home / "Documents/insurance.pdf").write_bytes(pdf("The policy ends on 3 May 2027"))

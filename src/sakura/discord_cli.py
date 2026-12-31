@@ -32,7 +32,7 @@ def _cmd_discord(_app: SakuraApp, args: Any) -> int:
     if args.what == "setup":
         return subprocess.run([sys.executable, str(BOT / "setup_bot.py")], check=False).returncode
     if not (BOT / ".env").is_file():
-        print("Not set up yet. You need a Discord account and three minutes:\n\n  sakura discord setup\n")
+        print("Not set up yet. You need a Discord account, a language model that runs (sakura doctor says so) and a few minutes:\n\n  sakura discord setup\n")
         return 0 if args.what == "status" else 1
     if not shutil.which("systemctl"):
         print(f"There is no systemd here. Start it yourself: {BOT}/.venv/bin/python {BOT}/bot.py")

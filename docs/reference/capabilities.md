@@ -141,7 +141,7 @@ An argument with `*` is needed.
 | `files.checksum` | Show the SHA-256 checksum and size of a file | `path`\* | read | no |
 | `files.copy` | Copy a file or folder of the owner into another folder, or beside itself under another name. Nothing is overwritten. | `path`\*, `folder`, `name` | modify | model |
 | `files.duplicates` | Files that are there more than once, by their content, and the room that they take. | `path` | read | no |
-| `files.filament` | How much filament a 3D model (STL or 3MF) takes: grams, metres, size and cost, estimated before slicing. | `path`\*, `material`, `infill`, `copies`, `price` | read | no |
+| `files.filament` | A 3D print: how much filament it takes in grams and metres, and its cost. For G-code also how long it prints, the temperatures and the retraction, as the slicer wrote them; an STL or 3MF is estimated before slicing. | `path`\*, `material`, `infill`, `copies`, `price` | read | no |
 | `files.folder` | Make a new, empty folder. To put a file into a new folder, files.move alone does both. | `path`\* | modify | model |
 | `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
 | `files.move` | Move a file or folder of the owner into another folder. The folder is made when it is not there. Nothing is overwritten. | `path`\*, `folder`\* | modify | model |

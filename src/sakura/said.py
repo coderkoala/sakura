@@ -1465,6 +1465,29 @@ NO_EXAM = re.compile(r"\b(?:blood|covid|driving|unit|eye|hearing|pregnancy|test 
 TO_HAND_IN = re.compile(r"\W*(?:(?:i|we) (?:have to|need to|must|should|'ve got to) (?:hand in|submit|turn in|deliver|finish|send in) (?P<what>[^?]+?)|(?P<what2>(?:my|our|the) [^?]{2,60}?) is due) (?:on|by|before|until) [^?]+", re.I)
 
 
+LED_DROPS = {"infrared": 1.3, "red": 2.0, "orange": 2.0, "yellow": 2.1, "green": 2.2, "blue": 3.1, "white": 3.1, "uv": 3.3}  # volts, as the usual 5 mm ones have
+E12 = (1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2)
+_PINS = re.compile(r"\b(?:raspberry(?: pi)?|gpio|esp ?32|esp8266|pico)\b", re.I)
+
+
+def led_meant(text: str) -> str:
+    """An LED needs a resistor, and a model gets the arithmetic wrong, or takes 5 volts for a pin that has 3.3."""
+    if not re.search(r"\bleds?\b", text, re.I) or re.search(r"\bled (?:to|by|us|me|him|her|them)\b|\b(?:strips?|bulbs?|ws28\d\d|neopixels?|tv|monitor)\b", text, re.I):
+        return ""
+    told = re.search(r"\b(\d{1,2}(?:\.\d)?) ?(?:v|volts?)\b", text, re.I)
+    volts = float(told[1]) if told else 3.3 if _PINS.search(text) else 0.0
+    if not volts:
+        return ""
+    colour = next((each for each in LED_DROPS if re.search(rf"\b{each}\b", text, re.I)), "red")
+    pin = bool(_PINS.search(text)) and volts <= 3.3
+    left, most = volts - LED_DROPS[colour], 0.010 if not told else 0.015
+    if left < 0.3:
+        return f"Sakura: worked out: a {colour} LED needs about {LED_DROPS[colour]:g} V, and {volts:g} V is too little to light it well. It needs a higher supply, on a pin with a transistor."
+    ohms = next(step * ten for ten in (10, 100, 1000) for step in E12 if step * ten >= left / most - 1e-9)
+    return (f"Sakura: worked out, use these numbers: a {colour} LED takes about {LED_DROPS[colour]:g} V, so {left:.1f} V of the {volts:g} V are left for the resistor. {ohms:g} ohm gives {left / ohms * 1000:.0f} mA, bright enough and safe. "
+            f"The least is {left / (0.016 if pin else 0.020):.0f} ohm for {16 if pin else 20} mA, and never less." + (" A pin of a Raspberry Pi, ESP32 or Pico has 3.3 V and should give no more than about 10 mA, whatever its 5 V pin has." if _PINS.search(text) else ""))
+
+
 SO_MANY = re.compile(r"\b(?:quiz|test|ask|examine) me\b[^.?!]*?\b(?P<n>one|a single|two|three|four|five|ten|\d{1,2}) (?:quick |short )?(?:questions?|cards?)\b", re.I)
 
 

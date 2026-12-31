@@ -451,6 +451,16 @@ class UndoTests(unittest.TestCase):
         for text in ("When is my exam on January 15?", "I have a blood test on Friday", "I have an exam", "The test is failing since Friday", "My exam was on Friday", "I have to hand in the essay"):
             self.assertEqual(said.date_meant(text, today), "", text)
 
+    def test_the_resistor_of_an_led_is_worked_out(self):
+        self.assertIn("220 ohm gives 14 mA", said.led_meant("Which resistor do I need for a red LED on 5 volts?"))
+        self.assertIn("The least is 150 ohm", said.led_meant("Which resistor do I need for a red LED on 5 volts?"))
+        self.assertIn("150 ohm gives 9 mA", said.led_meant("Give me a small project with a Raspberry Pi and one LED"))
+        self.assertIn("81 ohm for 16 mA", said.led_meant("a red LED on my Raspberry Pi"))
+        self.assertIn("too little", said.led_meant("a blue LED on 3.3 V"))
+        self.assertIn("680 ohm", said.led_meant("green led on 12v"))
+        for text in ("The road led to 5 volts", "a 12 V LED strip", "What is an LED?"):
+            self.assertEqual(said.led_meant(text), "", text)
+
     def test_a_quiz_has_as_many_questions_as_were_asked_for(self):
         for text, number in (("Quiz me on them, one question", "one"), ("quiz me on biology with three quick questions", "three"), ("ask me 5 cards", "5")):
             self.assertIn(f"wants {number} in this quiz", said.quiz_meant(text), text)

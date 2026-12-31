@@ -265,6 +265,48 @@ def filament_lines(output: dict[str, Any]) -> list[str]:
     return lines
 
 
+_SLICED = {  # what PrusaSlicer, OrcaSlicer, Bambu Studio and Cura write into the file themselves
+    "time": r"(?:estimated printing time \(normal mode\)|total estimated time)\s*[=:]\s*([\dhdms ]+)|^;TIME:(\d+)",
+    "grams": r"(?:total )?filament (?:used|weight) ?\[g\]\s*[=:]\s*([\d., ]+)",
+    "mm": r"(?:total )?filament (?:used|length) ?\[mm\]\s*[=:]\s*([\d., ]+)",
+    "metres": r"^;Filament used:\s*([\d.]+)m",
+    "material": r"^; ?filament_type\s*[=:]\s*(\w+)",
+    "layer": r"^; ?layer[_ ]height\s*[=:]\s*([\d.]+)",
+    "infill": r"^; ?(?:fill_density|sparse_infill_density)\s*[=:]\s*([\d.]+)",
+    "nozzle": r"^M10[49]\s[^;\n]*?S(\d{2,3})",
+    "bed": r"^M1[49]0\s[^;\n]*?S(\d{2,3})",
+    "retraction": r"^; ?(?:retract_length|retraction_length)\s*[=:]\s*([\d.]+)",
+}
+
+
+def sliced(path: Path, price: float | None = None, copies: int = 1) -> dict[str, Any]:
+    """What the slicer wrote into a G-code file. Nothing is estimated here, except grams out of metres."""
+    with path.open("rb") as file:
+        head = file.read(300_000)
+        file.seek(max(len(head), path.stat().st_size - 300_000))
+        text = (head + b"\n" + file.read(300_000)).decode("utf-8", "replace")
+    found = {name: next((part for part in match.groups() if part), "").strip() for name, words in _SLICED.items() if (match := re.search(words, text, re.I | re.M))}
+    total = lambda name: sum(float(each) for each in re.findall(r"\d+(?:\.\d+)?", found.get(name, "")))  # one number for each colour  # noqa: E731
+    metres = total("mm") / 1000 or total("metres")
+    material = found.get("material", "").lower()
+    grams = total("grams") or metres * 100 * math.pi * 0.0875**2 * MATERIALS.get(material, MATERIALS["pla"])
+    clock = found.get("time", "")
+    seconds = int(clock) if clock.isdigit() else sum(int(number) * {"d": 86400, "h": 3600, "m": 60, "s": 1}[unit] for number, unit in re.findall(r"(\d+)\s*([dhms])", clock))
+    if not seconds and not grams:
+        raise CapabilityError(f"the slicer wrote neither a time nor filament into {path.name}")
+    return {"file": path.name, "sliced": True, "copies": copies, "minutes": round(seconds * copies / 60) or None, "grams": round(grams * copies, 1) or None, "meters": round(metres * copies, 1) or None, "material": material or None,
+            "cost": round(grams * copies / 1000 * price, 2) if price is not None and grams else None, **{name: float(found[name]) for name in ("layer", "infill", "nozzle", "bed", "retraction") if found.get(name)}}
+
+
+def sliced_lines(output: dict[str, Any]) -> list[str]:
+    hours, minutes = divmod(output["minutes"] or 0, 60)
+    many = f"{output['copies']} times {output['file']}" if output["copies"] > 1 else output["file"]
+    parts = [" ".join(filter(None, (f"{hours} h" if hours else "", f"{minutes} min" if minutes else ""))), f"{output['grams']:g} g of {(output['material'] or 'filament').upper() if output['material'] else 'filament'}" if output["grams"] else "",
+             f"{output['meters']:g} m" if output["meters"] else "", f"{output['cost']:g} in money" if output["cost"] is not None else ""]
+    more = [f"{name} {output[key]:g}{unit}" for key, name, unit in (("nozzle", "nozzle", " °C"), ("bed", "bed", " °C"), ("layer", "layers", " mm"), ("infill", "infill", "%"), ("retraction", "retraction", " mm")) if key in output]
+    return [f"{many}: {', '.join(filter(None, parts))}. The slicer says so."] + ([", ".join(more).capitalize() + "."] if more else [])
+
+
 # ---------------------------------------------------------------------------
 # what Sakura can do with it
 
@@ -307,9 +349,12 @@ def _filament(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     check_sensitive_path(path)
     if not path.is_file():
         raise CapabilityError(f"there is no file {path}")
+    price = float(args["price"]) if args.get("price") is not None else None
+    if path.suffix.lower() in (".gcode", ".gco", ".g"):
+        return sliced(path, price, args["copies"])
     if path.suffix.lower() not in (".stl", ".3mf"):
-        raise CapabilityError("I can measure STL and 3MF files")
-    return filament(path, args["material"], args["infill"], copies=args["copies"], price=float(args["price"]) if args.get("price") is not None else None)
+        raise CapabilityError("I can measure STL, 3MF and G-code files")
+    return filament(path, args["material"], args["infill"], copies=args["copies"], price=price)
 
 
 def workshop_capabilities() -> list[Capability]:
@@ -336,9 +381,9 @@ def workshop_capabilities() -> list[Capability]:
                    args={"build": ArgSpec("str", "the project", max_length=200), "needs": ArgSpec("list[str]", "parts with their numbers, instead of those written down")}, permission="read your parts and projects",
                    run_fn=lambda ctx, args: _guard(lambda: lacking(_store(ctx), args.get("build") or "", args.get("needs"))), preview_fn=lambda args, ctx: {"mutates": False, "effect": "compare a list of parts with what is there"},
                    answer_fn=lambda ctx, args, output: lacking_lines(output), phrases=("what do I still need for my project", "missing parts", "parts list", "bill of materials", "can I build it"), **looks),
-        Capability(id="files.filament", description="How much filament a 3D model (STL or 3MF) takes: grams, metres, size and cost, estimated before slicing.",
+        Capability(id="files.filament", description="A 3D print: how much filament it takes in grams and metres, and its cost. For G-code also how long it prints, the temperatures and the retraction, as the slicer wrote them; an STL or 3MF is estimated before slicing.",
                    args={"path": ArgSpec("str", "the file", required=True), "material": ArgSpec("str", "of what", default="pla", choices=tuple(MATERIALS)), "infill": ArgSpec("int", "percent", default=15, min_value=0, max_value=100),
                          "copies": ArgSpec("int", "how many", default=1, min_value=1, max_value=1000), "price": ArgSpec("str", "price of one kilogram, only when the user said it", max_length=20)},
-                   permission="read one 3D model", run_fn=_filament, preview_fn=lambda args, ctx: {"mutates": False, "effect": f"measure {args['path']}"}, answer_fn=lambda ctx, args, output: filament_lines(output),
-                   phrases=("3d print", "stl file", "how much filament", "how heavy is the print", "3mf"), **looks),
+                   permission="read one 3D model", run_fn=_filament, preview_fn=lambda args, ctx: {"mutates": False, "effect": f"measure {args['path']}"}, answer_fn=lambda ctx, args, output: sliced_lines(output) if output.get("sliced") else filament_lines(output),
+                   phrases=("3d print", "stl file", "how much filament", "how heavy is the print", "3mf", "gcode", "g-code", "how long does the print take", "print time", "what does the print cost"), **looks),
     ]

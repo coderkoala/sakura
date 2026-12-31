@@ -101,6 +101,22 @@ class WorkshopTests(unittest.TestCase):
         path.write_bytes(cube(2.0))
         self.assertIn("tiny", " ".join(w.filament_lines(w.filament(path))))
 
+    def test_what_the_slicer_wrote(self):
+        prusa, cura, orca = (self.home / name for name in ("a.gcode", "b.gcode", "c.gcode"))
+        prusa.write_text("M104 S215\nM140 S60\n" + "G1 X1 Y1 E1\n" * 60_000 + "; filament used [mm] = 5234.10\n; filament used [g] = 15.61\n; estimated printing time (normal mode) = 1h 12m 9s\n; filament_type = PLA\n; layer_height = 0.2\n; fill_density = 15%\n; retract_length = 0.8\n")
+        out = w.sliced(prusa, 2800.0)
+        self.assertEqual((out["minutes"], out["grams"], out["meters"], out["cost"], out["nozzle"], out["retraction"], out["infill"]), (72, 15.6, 5.2, 43.71, 215, 0.8, 15))
+        self.assertIn("1 h 12 min, 15.6 g of PLA", w.sliced_lines(out)[0])
+        cura.write_text(";FLAVOR:Marlin\n;TIME:4329\n;Filament used: 5.2341m\n;Layer height: 0.2\nM109 S200\n")
+        out = w.sliced(cura, copies=2)
+        self.assertEqual((out["minutes"], out["meters"], out["nozzle"]), (144, 10.5, 200))
+        self.assertAlmostEqual(out["grams"], 31.2, delta=0.1)
+        orca.write_text("; model printing time: 50m 1s; total estimated time: 57m 30s\n; total filament length [mm] : 1000.0,2000.0\n; total filament weight [g] : 3.0,6.0\n")
+        self.assertEqual([w.sliced(orca)[each] for each in ("minutes", "grams", "meters")], [58, 9.0, 3.0])
+        orca.write_text("G28\n")
+        with self.assertRaises(CapabilityError):
+            w.sliced(orca)
+
     def test_other_files(self):
         points = corners(20)
         text = self.home / "text.stl"

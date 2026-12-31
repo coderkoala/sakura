@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "How long does bracket.gcode take, and what does it cost?" is read from what the slicer wrote into the file: time, grams, metres, temperatures, retraction.
+- Python, YAML and other plain files are read with their indentation. Before, Sakura saw a configuration without it and took it for broken. A password such as `WEBPASSWORD: ...` in one is masked.
+- The resistor of an LED is worked out and not guessed, with 3.3 volts for the pins of a Raspberry Pi.
 - Every question starts almost a tenth of a second sooner: the example sentences of the tools are taken apart once and not each time.
 - "Quiz me, one question" ends after one question.
 - "I have a biology exam on 8 January, plan my evenings" becomes one entry with topics out of your notes, spread over the days. It no longer tries a reminder for every evening.

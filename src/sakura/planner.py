@@ -54,7 +54,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import back_meant, date_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
+from .said import back_meant, date_meant, led_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -714,6 +714,7 @@ class Planner:
             letter_meant(text) if allows("drafts.write") else "",
             project_meant(text, [each["title"] for each in records.list("build")]) if records is not None else "",
             quiz_meant(text),
+            led_meant(text),
             the_day_meant(text, today),
             papers,
             pronoun_unsaid(text, "\n".join(str(row["content"]) for row in messages[-8:] if row["role"] == "user")),
