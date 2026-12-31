@@ -23,11 +23,20 @@ NUMBERS = {word: float(number) for number, word in enumerate(("two", "three", "f
 AFTER = re.compile(r"(?P<what>.*\S)\s*[x×:]\s*(?P<n>\d+)", re.I)
 
 
+GRAMS = re.compile(r"(?P<n>\d+(?:\.\d+)?)\s*(?P<unit>kg|kilos?|g|grams?) (?:of )?(?P<what>\S.*)", re.I)
+A_FILAMENT = re.compile(r"\b(?:pla\+?|petg|abs|asa|tpu|nylon|pla-cf|petg-cf|hips|pva)(?![\w+])", re.I)
+
+
 def amount(text: str) -> tuple[float, str]:
     """"12 ESP32 boards" is twelve; "10k resistor" and "3 mm drill" are one of each."""
     plain = " ".join(str(text).split()).strip(" ,.;")
     if match := re.fullmatch(r"(?:an?|one|the|some) (.+)", plain, re.I):
         return 1, match[1]
+    if match := GRAMS.fullmatch(plain):  # material is counted in grams, so that a print can be taken off the spool
+        what = match["what"]
+        if A_FILAMENT.search(what):
+            what = " ".join(re.sub(r"\b(?:spools?|rolls?|filament)\b(?: of\b)?", " ", what, flags=re.I).split()) + " filament"
+        return round(float(match["n"]) * (1000 if match["unit"].lower().startswith("k") else 1), 2), f"g {what}"
     first, _space, rest = plain.partition(" ")
     if rest and first.lower() in NUMBERS:
         return NUMBERS[first.lower()], rest

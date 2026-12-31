@@ -33,6 +33,7 @@ from .capabilities import (
     resolve_path,
 )
 from .proc import run_process
+from .shelving import taken
 from .undo import UndoError, move_to_trash, restore_from_trash
 from .verify import VerificationResult
 
@@ -121,7 +122,7 @@ def _sort_folder(path: Path, by: str) -> str:
     if by == "extension":
         return suffix.upper() if suffix else "No extension"
     if by == "date":
-        return datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m")
+        return taken(path).strftime("%Y-%m")  # of a photo the day it was taken: a copy has a new date
     for folder, extensions in SORT_KINDS.items():
         if suffix in extensions:
             return folder

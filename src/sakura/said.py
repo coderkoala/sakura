@@ -1561,6 +1561,28 @@ def date_meant(text: str, today: date) -> str:
     return ""
 
 
+HAS_NOW = re.compile(r"\W*(?:i(?:'ve| have)?(?: just| also)*(?: got| bought| have| opened)?|there is|here is) (?:(?P<many>an?|one|two|three|four|five|\d{1,2}) )?(?:(?:new|fresh|full|more) )?[^?]*$", re.I)
+A_SPOOL = re.compile(r"\b(?P<what>(?:(?!(?:of|new|fresh|full|my|the|a|an|spools?|rolls?|got|have|bought|kg|g)\b)[\w+-]+ ){0,2}(?:pla\+?|petg|abs|asa|tpu|nylon)(?:-cf)?)(?![\w+])", re.I)
+WEIGHS = re.compile(r"\b(?P<n>\d+(?:\.\d+)?|half a|one|a) ?(?P<unit>kg|kilos?|kilograms?|g|grams?)\b", re.I)
+PRINTED = re.compile(r"\W*i(?:'ve| have)?(?: just| now)? (?:3d[- ])?printed (?:the |my |an? |out )?(?P<what>[\w][\w .-]{1,60}?)(?=[,.;!?]|\s*$| (?:and|but|today|yesterday|now|in|with|it|on)\b)", re.I)
+
+
+def filament_meant(text: str, parts: list[str]) -> str:
+    """A spool that came is kept in grams, and a print is taken off it. A model only counted how many brackets fit on it."""
+    if (came := HAS_NOW.fullmatch(text)) and (kind := A_SPOOL.search(text)) and (weight := WEIGHS.search(text)) and not re.search(r"\b(?:print(?:ed|s)?|used|left|need|ordered)\b", text, re.I):
+        many = {"two": 2, "three": 3, "four": 4, "five": 5}.get((came["many"] or "").lower()) or (int(came["many"]) if (came["many"] or "").isdigit() else 1)
+        if re.match(r"\W*\S+(?: \S+){0,2} \d+(?:\.\d+)? ?(?:kg|g)\b", text, re.I):
+            many = 1  # "I have 2 kg of PETG": the number is the weight
+        grams = {"half a": 0.5, "one": 1.0, "a": 1.0}.get(weight["n"].lower()) or float(weight["n"])
+        grams *= 1000 if weight["unit"].lower().startswith("k") else 1
+        return f"Sakura: the user tells what is in their stock. Write it down now with records.stock_in, what=[\"{grams * many:g} g {kind['what']} filament\"]. Do not offer it: call it. Filament is counted in grams."
+    spools = [each for each in parts if re.match(r"g .*filament$", each, re.I)]
+    if spools and (done := PRINTED.match(text)) and not re.search(r"\b(?:invoice|letter|pages?|papers?|documents?|labels?|pdf|photos?|tickets?|forms?|notes|slides|essay|thesis|recipe)\b", done["what"], re.I):
+        return (f"Sakura: the user's filament is counted: {', '.join(each[2:] for each in spools)}. If a sliced file fits {done['what']!r}, read its grams with files.filament, and take them off with records.stock_out, "
+                "such as what=[\"41.7 g PETG filament\"]. A print that failed used it up, too. Without such a file say in one sentence that you need the grams. Answer whatever else the user asks as well.")
+    return ""
+
+
 def parts_meant(text: str) -> str:
     """ "I have ten 220 ohm resistors" is told to be kept. A model only offers to do it, and then does not know them in the next conversation."""
     came, gone = STOCK.fullmatch(text), USED_UP.fullmatch(text)
@@ -1572,7 +1594,7 @@ def parts_meant(text: str) -> str:
 
 
 # "Journal for the plant lamp: the first LED stays dark", "Note for the bird box: …", "Plant lamp log: …"
-FOR_THE_JOURNAL = re.compile(r"\W*(?:please )?(?:(?:add|write|put)(?: this| it)?(?: in| into| to)? )?(?:(?:the |my |a )?(?:project )?(?:journal|log|diary|note|entry|update)(?: entry)? (?:for|on|about|of) (?:the |my )?(?P<one>[^:\n]{2,60})|(?:the |my )?(?P<other>[^:\n]{2,60}?) (?:project )?(?:journal|log|diary|update)(?: entry)?)\s*:\s*(?P<what>\S.*)", re.I | re.S)
+FOR_THE_JOURNAL = re.compile(r"\W*(?:please )?(?:(?:add|write|put)(?: this| it)?(?: in| into| to)? )?(?:(?:the |my |a )?(?:project )?(?:journal|log|diary|note|entry|update)(?: entry)? (?:for|on|about|of|in|to) (?:the |my )?(?P<one>[^:\n]{2,60})|(?:the |my )?(?P<other>[^:\n]{2,60}?) (?:project )?(?:journal|log|diary|update)(?: entry)?)\s*:\s*(?P<what>\S.*)", re.I | re.S)
 
 
 def project_meant(text: str, builds: list[str], trips: Iterable[str] = ()) -> str:
@@ -1584,6 +1606,8 @@ def project_meant(text: str, builds: list[str], trips: Iterable[str] = ()) -> st
         about = [title for title in (*builds, *trips) if asked and asked <= set(re.findall(r"\w+", title.lower()))]
         if len(about) == 1:
             return f"Sakura: this belongs into the journal of {about[0]!r}, which is there already. Call records.log with what={about[0]!r} and as note exactly these words of the user, and nothing else: {' '.join(entry['what'].split())[:1500]}"
+        if not about and (named := re.fullmatch(r"(?:new )?project (\S.*)", (entry["one"] or "").strip(), re.I)):  # it begins with its first entry. As a "lesson" it got advice that nobody had said
+            return f"Sakura: there is no project {named[1]!r} yet, so it begins with this entry. Call records.log with kind=build, what={named[1][:1].upper() + named[1][1:]!r} and as note exactly these words of the user, and nothing else: {' '.join(entry['what'].split())[:1500]}"
     found = STILL_NEEDS.match(text)
     said = set(re.findall(r"\w+", found["what"].lower())) - {"the", "my", "our", "project"} if found else set()
     fits = [title for title in builds if said and said <= set(re.findall(r"\w+", title.lower()))]

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Filament is counted: "I have a new spool of PETG, 1 kg", and after "I printed the bracket" Sakura offers to take off the grams that the slicer wrote into the file.
+- "Note in the project shelf lamp: ..." begins the project when there is none, with your own words.
+- Photos sorted by date go by the day they were taken, not by the date of the file.
 - A bill can be paid once: "Pay the electrician 900 by January 10, just this once". Before, each bill came again every month.
 - The question about a bill says how often it comes again, and answers about records and about undoing are plain sentences.
 - Typed requests for one thing, such as a reminder or an expense, are answered right after the yes, in the tool's own words. Before, that was so only by voice.

@@ -13,6 +13,8 @@ from sakura.capabilities import CapabilityError
 from sakura.money import outlook
 from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
+from sakura.said import filament_meant, project_meant
+from sakura.workshop import amount
 from tests.support import make_app
 
 
@@ -61,6 +63,34 @@ class PlanStepTests(unittest.TestCase):
         self.assertEqual([each["title"] for each in ahead["entries"]], ["Electrician"], "once, and not each month")
         run("records.log", what="Electrician")
         self.assertIsNone(self.app.records.list("bill")[0]["next_due"])
+
+    def test_filament_is_counted_in_grams(self):
+        run = lambda tool, **args: self.app.executor.execute(tool, args, interactive_approver=lambda _payload: True)
+        self.assertEqual(amount("1 kg spool of black PLA"), (1000.0, "g black PLA filament"))
+        self.assertEqual((amount("500 g flour"), amount("12 ESP32 boards"), amount("3 mm drill")), ((500.0, "g flour"), (12.0, "ESP32 boards"), (1, "3 mm drill")))
+        self.assertEqual(run("records.stock_in", what=["1 kg of PETG filament"]).status, "succeeded")
+        self.assertEqual(run("records.stock_out", what=["41.7 g PETG"]).output["parts"][0]["now"], 958.3)
+
+    def test_what_is_told_of_filament_is_kept(self):
+        for text, grams in (("I have a new spool of PETG, 1 kg", "1000 g PETG"), ("I bought two spools of black PLA, 1 kg each", "2000 g black PLA"), ("I have 2 kg of PETG", "2000 g PETG"), ("I have half a kilo of TPU", "500 g TPU")):
+            self.assertIn(f'what=["{grams} filament"]', filament_meant(text, []), text)
+        for text in ("How much PETG do I have, 1 kg?", "I need 1 kg of PLA", "I have a PETG print that weighs 20 g", "I have a new bike"):
+            self.assertEqual(filament_meant(text, ["g PETG filament"]), "", text)
+        self.assertIn("'bracket'", filament_meant("I printed the bracket, it came loose at the corners. What can I do?", ["g PETG filament"]))
+        self.assertEqual(filament_meant("I printed the bracket", []) + filament_meant("I printed the invoice", ["g PETG filament"]), "")
+
+    def test_a_project_nobody_named_begins_with_its_first_entry(self):
+        self.assertIn("kind=build, what='Shelf lamp' and as note exactly these words of the user, and nothing else: bracket printed", project_meant("Note in the project shelf lamp: bracket printed", []))
+        self.assertIn("journal of 'Shelf lamp'", project_meant("Note in the project shelf lamp: bracket printed", ["Shelf lamp"]))
+        self.assertEqual(project_meant("Note in the calendar: dentist", []), "")
+
+    def test_photos_are_sorted_by_the_day_they_were_taken(self):
+        folder = self.home / "camera"
+        folder.mkdir()
+        for name in ("IMG_20261102_080000.jpg", "IMG_20261224_100000.jpg"):
+            (folder / name).write_bytes(name.encode())  # a copy: the file itself is from today
+        done = self.app.executor.execute("tidy.sort", {"path": str(folder), "by": "date"}, interactive_approver=lambda _payload: True)
+        self.assertEqual((done.status, sorted(each.name for each in folder.iterdir() if each.is_dir())), ("succeeded", ["2026-11", "2026-12"]))
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")
