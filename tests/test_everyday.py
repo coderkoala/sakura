@@ -173,7 +173,18 @@ class AnswerTests(InstantCase):
         self.app.records.add("packing", "Pokhara", fields={"steps": ["socks", "charger"]})
         self.assertTrue(run("todo.board_add", {"what": "a gift for mum", "name": "Shopping"}, actor="user", source="deterministic").ok)
         self.assertEqual(self.answer("What's on my to do list?").lines, ["#1 Call the bank (task)", "On Shopping: a gift for mum"])
-        self.assertEqual(self.answer("What do I still have to pack?").answer, "Pokhara: socks, charger")
+        self.assertEqual(self.answer("What do I still have to pack?").answer, "Pokhara, nothing is packed yet: socks, charger")
+        self.app.records.log("Pokhara", value="socks")
+        for asked in ("What is still missing in my bag?", "How far am I with packing?", "What haven't I packed yet?"):
+            self.assertEqual(self.answer(asked).answer, "Pokhara, 1 of 2 left: charger", asked)
+
+    def test_which_parts_run_low(self):
+        self.assertIsNone(self.answer("What parts am I running low on?"), "none is counted")
+        part = self.app.records.add("part", "servos", fields={"low": 2, "place": "red box"})
+        self.app.records.log(part["id"], value=5)
+        self.assertIn("None is at its limit", self.answer("What parts am I running low on?").answer)
+        self.app.records.log(part["id"], value=-3)
+        self.assertEqual(self.answer("Which parts are running low?").answer, "servos: 2 left (red box)")
 
     def test_a_trip_is_on_each_of_its_days(self):
         today = city_today()

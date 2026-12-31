@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "What is still missing in my bag?", "How far am I with packing?" and "Which parts are running low?" are answered at once, without the language model. That took up to 20 seconds.
 - Sakura says rightly how many things of a packing list are done. She had taken the number of the last one for it.
 - "Note for the trip to Pokhara: Asha brings the tent" is kept with that trip, in your words.
 - A name that Sakura writes one letter off ("Ashwa" for Asha) goes back to her once before anything is asked or saved.

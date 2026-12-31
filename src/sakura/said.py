@@ -7,7 +7,7 @@ import re
 from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from .later import Pattern
 from .capabilities import is_sensitive_path, resolve_path
@@ -1643,6 +1643,14 @@ def mail_names_another_day(args: dict[str, Any], today: date) -> str:
 # What somebody has done before they write, and what lies in the envelope. A model likes to fill a letter with it.
 CLAIMED = Pattern(r"[^.!?\n]*\b(?:(?:I|we)(?:['’]ve| have)(?: (?:also|already|since|now))* (?P<did>tried|checked|enclosed|attached|paid|called|contacted|informed|spoken|reported|asked|visited|included|restarted|reset|tested|returned|signed|waited|sent)|(?P<with>enclosed|attached) (?:is|are|you))\b[^.!?\n]*[.!?]?", re.I)
 _LETTER = Pattern(r"\b(?:dear|hi|hello|regards|sincerely|yours)\b", re.I)
+
+
+TOOL_NAMED = re.compile(r"(?P<how> (?:with|using|via|through|by calling) )(?:the )?[`*_]{0,2}(?P<id>[a-z_]+\.[a-z_]+)[`*_]{0,2}(?: tool)?(?=[\s.,;:!?)]|$)")
+
+
+def without_tools(answer: str, known: Callable[[str], bool]) -> str:
+    """ "You can tick items off with records.log": nobody but the model knows what that is. Files and addresses stay, since they are no tools."""
+    return TOOL_NAMED.sub(lambda match: "" if known(match["id"]) else match[0], answer)
 
 
 def _one_letter_off(one: str, other: str) -> bool:

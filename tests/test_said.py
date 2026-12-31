@@ -17,6 +17,13 @@ from support import make_app
 
 
 class ReadingTests(unittest.TestCase):
+    def test_no_tool_is_named_in_an_answer(self):
+        known = {"records.log", "files.read"}.__contains__
+        self.assertEqual(said.without_tools('You can tick items off with records.log ("I packed the boots").', known), 'You can tick items off ("I packed the boots").')
+        self.assertEqual(said.without_tools("I looked using `files.read`.", known), "I looked.")
+        for answer in ("Open it with notes.txt.", "Start it with main.py", "Log in with example.com"):
+            self.assertEqual(said.without_tools(answer, known), answer)
+
     def test_a_name_that_is_one_letter_off(self):
         told = "I'm going to Pokhara with Asha and Ram. The Hotel is paid"
         self.assertIn("'Asha'", said.name_misspelt(told, "", {"what": "Tickets for three (Ashwa, Ram, me)"}))

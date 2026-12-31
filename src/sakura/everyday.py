@@ -43,7 +43,10 @@ REMINDERS = Pattern(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are 
 LIST = Pattern(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?|what (?:is|do i have|is there)(?: still| left| open| missing)* (?:on|from) (?:my |the |our )(?P<name2>[\w' -]{2,30}?) list(?: still| now)?")
 TASKS = Pattern(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|what (?:should|do|can) i do (?:first|next)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)|what (?:do i|have i)(?: still)? (?:have |need |got )to do(?: still)?|what do i still need to do")
 SLEPT = Pattern(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much )?(?:do|did|have) i (?:been )?(?:sleep|sleeping|slept)(?: lately| recently| this week| these days)?)(?: lately| recently| this week| these days)?")
-PACKING = Pattern(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
+PACKING = Pattern(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything"
+                  r"|what is (?:still )?(?:missing|not packed)(?: yet)?(?: (?:in|from) (?:my|the) (?:bag|suitcase|backpack|luggage)| (?:on|from) (?:my|the) packing list)|how far (?:am i|are we) with (?:the |my |our )?packing(?: list)?|what have(?:n't i| not i| i not) packed(?: yet)?")
+# not "what am i low on", which may be about sleep or money
+LOW_PARTS = Pattern(r"(?:what|which) (?:parts|components|supplies)(?: am i| are| is)? (?:running |getting )?(?:low|out|short)(?: on| of)?|(?:what|which) parts (?:do i need|have i|should i)(?: to)? (?:buy|order|reorder)(?: again)?|am i (?:running )?(?:low on|out of) (?:any )?parts")
 BUY = Pattern(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
 NEXT = Pattern(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
 RAIN = Pattern(r"(?:will it|is it going to|does it look like) rain(?: here)?(?: today| tonight| this (?:morning|afternoon|evening|week)| later)?|(?:do i need|should i (?:take|wear|bring)|will i need) (?:an umbrella|a raincoat|a jacket|a coat)(?: today| tomorrow| with me)?")
@@ -725,6 +728,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.due", {"days": 30}, lambda output: None if not isinstance(output.get("items"), list) else _bills(output))
     if match := DUE.fullmatch(plain):
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _due)
+    if PACKING.fullmatch(plain):
+        return Everyday("records.list", {"kind": "packing"}, _packing)
     if match := PAGE.fullmatch(plain):
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _page)
     if REMINDERS.fullmatch(plain):
@@ -739,8 +744,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("todo.next", {}, lambda output: None if output["items"] else "No task is open.")
     if SLEPT.fullmatch(plain):
         return Everyday("wellbeing.trends", {"days": 7} if "this week" in plain else {}, _slept)
-    if PACKING.fullmatch(plain):
-        return Everyday("records.list", {"kind": "packing"}, _packing)
+    if LOW_PARTS.fullmatch(plain):
+        return Everyday("records.list", {"kind": "part"}, _low_parts)
     if match := LIST.fullmatch(plain):
         return Everyday("todo.board", {"name": match["name"] or match["name2"]})
     if NEXT.fullmatch(plain):
@@ -765,9 +770,22 @@ def _page(output: dict[str, Any]) -> str | None:
 
 def _packing(output: dict[str, Any]) -> str | None:
     """What is not packed yet. None when nothing is kept as packing: then it may be a list of that name."""
-    rows = [each for each in output["items"] if not each.get("closed_at")]
-    left = [f"{each['title']}: " + (", ".join(step.partition(". ")[2] for step in each["steps_left"]) or "everything is packed") for each in rows]
-    return "\n".join(left) or None
+    rows = [each for each in output["items"] if not each.get("closed_at") and (each["kind"] == "packing" or "pack" in each["title"].lower())]
+    return "\n".join(f"{each['title']}, {_of_all(each)}: " + ", ".join(step.partition(". ")[2] for step in each["steps_left"]) if each["steps_left"] else f"{each['title']}: everything is packed" for each in rows) or None
+
+
+def _of_all(item: dict[str, Any]) -> str:
+    left, whole = len(item["steps_left"]), len(item["fields"].get("steps") or [])
+    return f"{left} of {whole} left" if left < whole else "nothing is packed yet"
+
+
+def _low_parts(output: dict[str, Any]) -> str | None:
+    """Those at their limit, or used up. None when no parts are counted: the model may know what is meant."""
+    if not output["items"]:
+        return None
+    short = [f"{each['title']}: {each['count']:g} left" + (f" ({each['fields']['place']})" if each["fields"].get("place") else "") for each in output["items"] if each.get("short")]
+    few = min((each for each in output["items"] if not each.get("short")), key=lambda each: each["count"], default=None)
+    return "\n".join(short) or f"None is at its limit. The fewest are {few['title']}: {few['count']:g}. \"Tell me when only 2 {few['title']} are left\" sets a limit."
 
 
 def _slept(output: dict[str, Any]) -> str:
