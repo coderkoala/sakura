@@ -28,7 +28,7 @@ _TOKEN = re.compile(
 
 
 # A line of a configuration such as "WEBPASSWORD: hunter2", where the name only ends with the word. A variable in its place is no secret.
-_IN_CONFIG = re.compile(r"""(?im)^([ \t]*(?:-[ \t]+)?(?:export[ \t]+)?["']?[A-Z0-9_.-]*(?:password|passwd|passphrase|secret|token|api_?key)["']?[ \t]*[:=][ \t]*)(?!["']?(?:[$<]|(?:true|false|null|none|yes|no)\b))(?:"[^"\n]{3,}"|'[^'\n]{3,}'|[^\s"'#,(\[]{3,})(?=[ \t]*(?:[,#].*)?$)""")
+_IN_CONFIG = re.compile(r"""(?im)^([ \t]*(?:-[ \t]+)?(?:export[ \t]+)?["']?[A-Z0-9_.-]*[A-Z0-9](?:password|passwd|passphrase|secret|token|api_?key)["']?[ \t]*[:=][ \t]*)(?!["']?(?:[$<]|(?:true|false|null|none|yes|no)\b))(?:"[^"\n]{3,}"|'[^'\n]{3,}'|[^\s"'#,(\[]{3,})(?=[ \t]*(?:[,#].*)?$)""")
 
 
 def redact_secrets(text: str) -> tuple[str, dict[str, int]]:
