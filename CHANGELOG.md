@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "What did I change?" inside a repository names the files that are not committed yet, with their lines in and out. It listed the last files in your Documents.
 - "I am baking a cake for Bikash": Sakura no longer makes a "he" out of the name.
 - "Asha likes tea and climbing" goes onto Asha's card after your yes. "What could I give Asha for her birthday?" looks there first, and the page of a trip names it beside the birthday.
 - "What do I have to do before the trip?" and "Is everything ready for my trip to Pokhara?" are answered at once: the reminders that speak of it, who has a birthday while you are there, what you owe each other, tickets, and whether a packing list is missing.

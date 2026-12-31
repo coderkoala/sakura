@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from datetime import date, datetime
@@ -68,6 +69,30 @@ class NewYearTests(unittest.TestCase):
             self.assertIn('write "they"', pronoun_unsaid(text), text)
         for text in ("I am baking a cake for my sister Asha", "I am making a cake for Asha, she likes lemon", "I am making a backup for tomorrow"):
             self.assertEqual(pronoun_unsaid(text), "", text)
+
+    def test_what_did_i_change_means_this_repository(self):
+        import subprocess
+        from unittest import mock
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name) / "shop"
+        root.mkdir()
+        app = make_app(Path(temp.name))
+        self.addCleanup(app.close)
+        git = lambda *args: subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *args], cwd=root, check=True, capture_output=True)  # noqa: E731
+        git("init", "-q")
+        (root / "cart.py").write_text("a\nb\nc\n")
+        git("add", ".")
+        git("commit", "-qm", "one")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(root)
+        with mock.patch.dict(os.environ, {"HOME": temp.name}):
+            self.assertEqual(answer_now(app, "What did I change?").answer, "Nothing in shop since the last commit.")
+            (root / "cart.py").write_text("a\nB\nc\nd\n")
+            (root / "README.md").write_text("x")
+            self.assertEqual(answer_now(app, "What did I change?").answer, "In shop, since the last commit:\n- cart.py: 2 lines in, 1 out\n- README.md: new")
+            self.assertEqual(answer_now(app, "What did I change today?").capability_id, "files.recent")
 
     def test_goals_in_plain_words(self):
         temp = tempfile.TemporaryDirectory()

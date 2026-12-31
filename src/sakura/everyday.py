@@ -254,6 +254,27 @@ WORKED_ON = Pattern(r"what (?:did i|have i) work(?:ed)? on(?: (?P<when>today|thi
 CHANGED = Pattern(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:change|edit)(?: (?P<when2>today|yesterday|this week))?")
 
 
+CHANGED_HERE = Pattern(r"what (?:have i|did i) (?:change|changed)(?: here| in this (?:project|repository|repo|folder))?(?: so far)?|what (?:has|is) changed(?: here| in this (?:project|repository|repo))?")
+
+
+def _in_a_repository(here: Path) -> bool:
+    """Whoever stands in one means its changes, and not the last text files in Documents."""
+    return any((each / ".git").exists() for each in (here, *here.parents) if each != Path.home() and each not in Path.home().parents)
+
+
+def _changed_here(output: dict[str, Any]) -> str | None:
+    """Each file with how much of it. The lines themselves are there for the asking."""
+    files = []
+    for part in re.split(r"(?m)^(?=diff --git )", output["changes"]):
+        if name := re.match(r"diff --git a/.* b/(.*)", part):
+            more, less = len(re.findall(r"(?m)^\+(?!\+\+)", part)), len(re.findall(r"(?m)^-(?!--)", part))
+            files.append(f"- {name[1]}: {'deleted' if re.search(r'(?m)^deleted file', part) else f'{more} line' + ('' if more == 1 else 's') + f' in, {less} out'}")
+    files += [f"- {each}: new" for each in output["new_files"][:10]] + [f"- {each}: changed, and not shown because it may hold secrets" for each in output["not_shown"]]
+    if not files:
+        return f"Nothing in {output['name']} since the last commit."
+    return "\n".join([f"In {output['name']}, since the last commit:", *files, *(["and more"] if output["cut"] or len(output["new_files"]) > 10 else [])])
+
+
 WORK = Pattern(r"how (?:many hours|much|long)(?: time)? (?:did i work|have i worked|did i spend working)(?: (?P<when>today|this week|in the last seven days|in the last week))")
 NEWS = Pattern(r"(?:read|tell|give|show)(?: me)? (?:the |today's )*(?:latest |newest )?(?P<world>world |international )?(?:news|headlines)(?: from nepal| of nepal| today|(?P<world2> from the world| of the world))?|what (?:is|are) (?:in )?the (?:latest )?(?:news|headlines)(?: today)?")
 ON_SCREEN = Pattern(r"(?:which|what) (?:apps|programs|applications|windows) (?:are|do i have) (?:open|running)(?: right now| now)?|what is (?:open )?on my screen(?: right now| now)?|what do i have open|what is open(?: right now| now)?")
@@ -712,6 +733,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("files.recent", {}, _downloaded)
     if match := WORKED_ON.fullmatch(plain):
         return Everyday("repos.week", {"days": 7 if match["when"] == "this week" else 1}, _worked_on)
+    if (CHANGED_HERE.fullmatch(plain) or (found := CHANGED.fullmatch(plain)) and not found["when"] and not found["when2"]) and _in_a_repository(Path.cwd()):
+        return Everyday("repos.look", {}, _changed_here)
     if match := CHANGED.fullmatch(plain):
         when = match["when"] or match["when2"] or "today"
         return Everyday("files.recent", {"folder": "all", "days": {"today": 1, "yesterday": 2}.get(when, 7)}, _changed(when, today))
