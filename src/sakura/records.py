@@ -1127,7 +1127,10 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
 
 def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     kind, fields = _guard(lambda: _add_values(ctx, args))
-    return {"item": _guard(lambda: _store(ctx).add(kind.id, args["title"], fields=fields, due=args.get("due"), every=args.get("every")))}
+    item = _guard(lambda: _store(ctx).add(kind.id, args["title"], fields=fields, due=args.get("due"), every=args.get("every")))
+    if kind.id == "recipe" and not item["fields"].get("serves"):  # weeks later nobody knows, and then it cannot be worked out for six
+        return {"item": item, "note": "It is saved. Say that in one short sentence, and ask for how many people it is, so that you can work it out for others later. When they tell you: records.edit with fields={\"serves\": NUMBER}"}
+    return {"item": item}
 
 
 def _pages(args: dict[str, Any], item: dict[str, Any] | None) -> dict[str, Any]:

@@ -25,12 +25,17 @@ def _one(value: Any, most: int = 200) -> str:
     return text if len(text) <= most else text[: most - 3] + "..."
 
 
+# What is written down to be done, taken or followed later. That it was written down is not that it was done: "Gym", planned for tomorrow, stood among what was done today.
+PLANNED = {"task": "task", "bill": "bill", "subscription": "subscription", "recipe": "recipe", "habit": "habit", "medicine": "medicine", "routine": "routine", "checklist": "checklist", "packing": "packing list", "measure": "measure", "symptom": "symptom",
+           "benchmark": "comparison", "exam": "exam", "build": "project", "trip": "trip", "warranty": "warranty", "saving": "saving goal", "reading": "book", "part": "part"}
+
+
 def everything(ctx: Any) -> list[dict[str, Any]]:
     """`day` is when it happened, `text` is what is shown, `more` can be searched too, `open` is not settled yet."""
     out: list[dict[str, Any]] = []
 
-    def add(kind: str, number: Any, day: Any, text: str, more: Any = "", *, is_open: bool = False, done: bool = False) -> None:
-        out.append({"kind": kind, "ref": f"{kind} #{number}", "day": local_day(day), "text": _one(text), "more": str(more or ""), "open": is_open, "done": done})
+    def add(kind: str, number: Any, day: Any, text: str, more: Any = "", *, is_open: bool = False, done: bool = False, new: str = "") -> None:
+        out.append({"kind": kind, "ref": f"{kind} #{number}", "day": local_day(day), "text": _one(text), "more": str(more or ""), "open": is_open, "done": done, "new": new})
 
     def store(name: str) -> Any:
         return getattr(ctx, name, None)
@@ -90,10 +95,11 @@ def everything(ctx: Any) -> list[dict[str, Any]]:
             if kind.id not in ("time", "journal") and not timed:  # their entries say it all
                 said = {"owed": f"{fields.get('who')} owes you {item.get('open_amount')}" if fields.get("direction") == "to me" else f"you owe {fields.get('who')} {item.get('open_amount')}"}
                 add(kind.id, item["id"], fields.get("arrived") or item["created_at"], f"{item['title']}: {said.get(kind.id) or _one(words, 160)}" if words else item["title"], words,
-                    is_open=item["closed_at"] is None and (kind.id == "task" or item.get("open_amount", 0) > 0))
+                    is_open=item["closed_at"] is None and (kind.id == "task" or item.get("open_amount", 0) > 0), new=item["title"] if kind.id in PLANNED else "")
             for each in ctx.records.log_of(item["id"]):
                 number = f" {each['value']:g}" if each["value"] is not None else ""
-                text = each["note"] if kind.id == "journal" else f"{item['title']}: {kind.done}{number}{' min' if kind.id == 'time' else ''}" + (f", {each['note']}" if each["note"] else "")
+                said_so = each["note"].lower().startswith(kind.done)  # "paid, Paid NPR 2340"
+                text = each["note"] if kind.id == "journal" else f"{item['title']}: {each['note'][:1].lower()}{each['note'][1:]}" if said_so and each["value"] is None else f"{item['title']}: {kind.done}{number}{' min' if kind.id == 'time' else ''}" + (f", {each['note']}" if each["note"] else "")
                 if timed and each["value"] is not None:
                     text = f"{item['title']} in {clock(each['value'])}" + (f", {each['note']}" if each["note"] else "")
                 add(kind.id, item["id"], each["on_date"], text, each["note"], done=finished)
@@ -164,8 +170,10 @@ def one_day(ctx: Any, day: date) -> dict[str, Any]:
     from .repos import commits_on
 
     items = [item for item in everything(ctx) if item["day"] == day.isoformat() and item["kind"] != "contact"]
+    happened = {item["ref"] for item in items if not item.get("new")}
+    items = [{**item, "text": f"New {PLANNED[item['kind']]}: {item['new']}"} if item.get("new") else item for item in items if not item.get("new") or item["ref"] not in happened]
     items += [{"kind": "commit", "ref": f"commit {each['id']}", "day": day.isoformat(), "text": f"{each['repo']}: {each['subject']}", "more": "", "open": False, "done": True} for each in commits_on(ctx, day)]
-    return {"day": day.isoformat(), "count": len(items), "items": [_shown(item) for item in sorted(items, key=lambda item: item["ref"])[:50]]}
+    return {"day": day.isoformat(), "count": len(items), "items": [_shown(item) for item in sorted(items, key=lambda item: (bool(item.get("new")), item["ref"]))[:50]]}
 
 
 def one_week(ctx: Any, monday: date, until: date) -> dict[str, Any]:
@@ -368,7 +376,7 @@ def day_lines(output: dict[str, Any]) -> list[str]:
         return [*lines, *([f"and {output['count'] - len(output['items'])} more"] if output["count"] > len(output["items"]) else [])]
     if not output["items"]:
         return [f"Nothing is kept for {day:%A, %-d %B %Y}."]
-    return [f"{day:%A, %-d %B %Y}:", *(f"- {item['text']}  [{item['ref']}]" for item in output["items"])]
+    return [f"{day:%A, %-d %B %Y}:", *(f"- {item['text']}" for item in output["items"])]
 
 
 def other_lines(output: dict[str, Any]) -> list[str]:

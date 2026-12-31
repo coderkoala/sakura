@@ -350,6 +350,22 @@ class PlanStepTests(unittest.TestCase):
         for text in ("Which game should I buy on Steam for two players?", "What games are on tonight?", "What should we play next, there are four of us, a video game"):
             self.assertEqual(games_meant(text), "", text)
 
+    def test_for_how_many_a_recipe_is(self):
+        run = lambda **fields: self.app.executor.execute("records.add", {"kind": "recipe", "title": f"Soup {len(fields)}", "fields": json.dumps({"ingredients": ["1 kg tomatoes"], **fields})}, interactive_approver=lambda _payload: True)  # noqa: E731
+        self.assertIn("for how many people", run().output["note"])
+        self.assertNotIn("note", run(serves=4).output)
+
+    def test_what_is_planned_was_not_done(self):
+        run = lambda tool, **args: self.app.executor.execute(tool, args, interactive_approver=lambda _payload: True)
+        run("records.add", kind="task", title="Gym", due="tomorrow")
+        run("records.add", kind="bill", title="Electricity", fields='{"amount": 2340, "currency": "NPR"}', due="+12d")
+        run("records.log", what="Electricity", note="Paid NPR 2340")
+        run("records.add", kind="decision", title="We take the train", fields='{"why": "it is cheaper"}')
+        said = day_lines(day_or_week(self.app.executor.context(), "today", date.today()))[1:]
+        self.assertEqual(said[-1], "- New task: Gym")  # behind what was done
+        self.assertEqual([each for each in said if "Electricity" in each], ["- Electricity: paid NPR 2340"])
+        self.assertTrue(any(each.startswith("- We take the train") for each in said))
+
     def test_my_projects_at_once(self):
         from sakura import everyday
         asked = everyday.meant("What are my projects?", date(2026, 12, 31))
