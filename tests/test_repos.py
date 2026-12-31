@@ -68,6 +68,19 @@ class ReposCase(unittest.TestCase):
         with mock.patch.object(r, "code_folders", CODE_FOLDERS):
             self.assertEqual([each["name"] for each in self.run_it("repos.week")["repos"]], ["Atlas"])
 
+    def test_a_new_log_stays_out_of_a_commit(self):
+        (self.repo / "a.py").write_text("x = 5\n")
+        for name in ("app.log", "old.py~", "new.py"):
+            (self.repo / name).write_text("text\n")
+        ctx = self.app.executor.context()
+        it = r._to_commit({"repo": str(self.repo)}, ctx)
+        self.assertEqual((it["files"], it["left_out"]), (["a.py", "new.py"], ["app.log", "old.py~"]))
+        self.assertEqual(r._to_commit({"repo": str(self.repo), "files": ["app.log"]}, ctx)["files"], ["app.log"])
+        self.git("stash", "push", "a.py")
+        (self.repo / "new.py").unlink()
+        with self.assertRaisesRegex(r.CapabilityError, "only logs and leftovers"):
+            r._to_commit({"repo": str(self.repo)}, ctx)
+
     def test_what_is_not_committed_and_where_words_are(self):
         self.assertEqual(r.look_lines(self.run_it("repos.look", repo="Atlas")), ["Nothing is uncommitted in atlas."])
         (self.repo / "a.py").write_text("x = 2  # TODO: name it\n")

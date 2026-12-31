@@ -207,6 +207,16 @@ class PlanStepTests(unittest.TestCase):
         for text in ("I bought it on 3 March 2025", "2 years ago I moved", "From 30 February 2025 for 2 years, when does it end?"):
             self.assertEqual(span_meant(text, today), "", text)
 
+    def test_where_a_name_is_used_comes_from_a_search(self):
+        found = {"name": "shop", "count": 5, "not_shown": [], "lines": ["shop.py:7:def tax(amount, rate=13):", "tests/test_shop.py:2:from shop import total, tax", "tests/test_shop.py:10:        self.assertEqual(tax(100), 13)", "a.py:1:taxi = 3", "b.py:3:Tax = 1"]}
+        asked = meant("Where is tax used in this project?", date.today())
+        self.assertEqual((asked.capability, asked.args), ("repos.look", {"words": "tax"}))
+        self.assertEqual(asked.say(found).splitlines(), ["Defined:", "- shop.py:7: def tax(amount, rate=13):", "Used:", "- tests/test_shop.py:2: from shop import total, tax", "- tests/test_shop.py:10: self.assertEqual(tax(100), 13)"])
+        self.assertIn("Used nowhere else", asked.say({**found, "count": 1, "lines": found["lines"][:1]}))
+        self.assertEqual(meant("Which TODOs are in this project?", date.today()).args, {"words": "TODO, FIXME, XXX"})
+        for text in ("Where is Asha?", "Where is the bus?", "Where is my passport in this house?", "Where is tax used?"):
+            self.assertFalse((it := meant(text, date.today())) and it.capability == "repos.look", text)
+
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")
         self.assertEqual((done.status, self.app.records.list("bill")[0]["next_due"]), ("succeeded", "2027-01-12"))

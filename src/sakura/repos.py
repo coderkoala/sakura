@@ -490,6 +490,9 @@ def _uncommit_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[
 KEYS = re.compile(r"(?:^|/)(?:\.env(?:\.(?!example$|sample$|template$).+)?|id_[a-z0-9]+|.*\.(?:pem|key|p12|pfx|kdbx|age|pass)|credentials(?:\.json)?|\.netrc|secrets?\.(?:json|ya?ml|toml))$", re.I)
 
 
+LEFTOVER = re.compile(r"\.(?:log|tmp|temp|bak|swp|swo|pyc|orig|rej)$|~$|(?:^|/)(?:__pycache__/|\.DS_Store$|Thumbs\.db$|nohup\.out$)", re.I)  # new files that nobody means with "commit that"
+
+
 def _to_commit(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     """What a commit would hold: the files that were named, else all that changed. A file with a key stays out, and so does a password in the text."""
     try:
@@ -518,7 +521,9 @@ def _to_commit(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         if name not in changed:
             raise CapabilityError(f"{each} has not changed in {root.name}. Changed are: {', '.join(list(changed)[:20]) or 'none'}")
         named.append(name)
-    files = sorted(set(named)) or sorted(changed)
+    files = sorted(set(named)) or sorted(name for name, how in changed.items() if how != "??" or not LEFTOVER.search(name))
+    if changed and not files:
+        raise CapabilityError(f"only logs and leftovers are new in {root.name}: {', '.join(sorted(changed)[:5])}. To commit them all the same, name them in `files`")
     if not files:
         raise CapabilityError(f"nothing has changed in {root.name}, so there is nothing to commit")
     if keys := [each for each in files if KEYS.search(each) or is_sensitive_path(root / each)]:
@@ -670,7 +675,7 @@ def repo_capabilities() -> list[Capability]:
                    answer_fn=lambda ctx, args, output: f"I keep an eye on {output['name']} now. Ask: how are my repos?", phrases=("watch my repository", "keep an eye on", "add my repo", "track this repository"), timeout_s=20.0, on_shelf=True, log_fn=_quiet),
         Capability(id="repos.commit", description="Commit changes in a git repository of the owner, for \"commit the fix\". All that changed, or only `files`. It is not pushed.",
                    args={**which, "message": ArgSpec("text", "what was changed and why: a short first line, and more below an empty line if it needs that", required=True, max_length=4000),
-                         "files": ArgSpec("list[str]", "only these, by their path in the repository. Leave out for all that changed", max_items=200)},
+                         "files": ArgSpec("list[str]", "only these, by their path in the repository. Leave out for all that changed, without new logs and leftovers", max_items=200)},
                    risk=frozenset({"modify"}), permission="make a commit in one repository", idempotency="not safe to repeat, though nothing is left to commit then", rollback="?undo, or repos.uncommit",
                    preview_fn=_commit_preview, run_fn=_commit_run, verify_fn=_commit_verify, binding_fn=lambda args, ctx: "{path}|{branch}|{head}|{print}".format(**_to_commit(args, ctx)),
                    answer_fn=lambda ctx, given, output: f"Committed on {output['branch']}: \"{output['subject']}\" ({output['commit'][:9]}). It is not pushed. ?undo takes it back, and the changes stay in the files.",

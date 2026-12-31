@@ -183,6 +183,9 @@ def _due(output: dict[str, Any]) -> str | None:
 
 
 FASTER = Pattern(r"(?:am i|have i|did i) (?:getting|gotten|got|get|become|becoming) (?:any )?(?:faster|slower|better)(?: (?:at|in|with) (?P<sport>running|cycling|swimming|walking))?|how (?:is|are) my (?P<sport2>running|cycling|swimming|walking|runs)(?: going)?")
+_CODE = r"(?: (?:in|inside|of) (?:this|the|my) (?:project|code|codebase|repo|repository))"
+USED_IN = re.compile(rf"\W*(?:where (?:is|are|do (?:i|we) (?:use|call|define)|did (?:i|we) (?:use|call|define)) (?:the (?:function|class|variable|method|constant) )?[`'\"]?(?P<what>[A-Za-z_][\w.]*)[`'\"]?(?:\(\))?(?: (?:used|called|defined|imported|referenced))?{_CODE}|(?:who|what) (?:uses|calls|imports) [`'\"]?(?P<what2>[A-Za-z_][\w.]*)[`'\"]?(?:\(\))?{_CODE})\W*", re.I)
+TODOS = Pattern(rf"(?:(?:which|what) (?:todos?|fixmes?) (?:are|do (?:i|we) have)(?: there)?|(?:show|list|find)(?: me)? (?:all )?(?:the |my )?todos?|are there (?:any )?todos?|where are (?:the|my) todos?){_CODE}")
 PAGE = Pattern(r"(?:how far (?:am i|did i get|have i (?:got|gotten|read)) (?:with|in|into)|(?:what|which) page am i on in) (?:the book )?(?P<what>[^?]{1,80}?)|where am i in (?:the book )(?P<what2>[^?]{1,80}?)")
 
 
@@ -731,6 +734,10 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _due)
     if PACKING.fullmatch(plain):
         return Everyday("records.list", {"kind": "packing"}, _packing)
+    if match := USED_IN.fullmatch(text):  # in its own writing: Tax and tax are two things
+        return Everyday("repos.look", {"words": match["what"] or match["what2"]}, _used(match["what"] or match["what2"]))
+    if TODOS.fullmatch(plain):
+        return Everyday("repos.look", {"words": "TODO, FIXME, XXX"})
     if match := FASTER.fullmatch(plain):
         return Everyday("records.list", {"kind": "benchmark"}, _faster(match["sport"] or match["sport2"] or ""))
     if match := PAGE.fullmatch(plain):
@@ -773,6 +780,27 @@ def _faster(sport: str) -> Callable[[dict[str, Any]], str | None]:
 
         found = [each for each in output.get("items") or [] if SPORT.fullmatch(each["title"]) and each["title"].startswith(begins) and "latest" in each]
         return "\n".join(f"{each['title']}: {pace(each)}{'' if 'before' in each else ', the only time so far'}." for each in found) or None
+
+    return said
+
+
+def _used(name: str) -> Callable[[dict[str, Any]], str | None]:
+    """Every line with this name as a whole word, from a real search. A model that had read along said "never called" of a function that the tests call."""
+    word = re.compile(rf"(?<![\w]){re.escape(name)}(?!\w)")
+    defines = re.compile(rf"\b(?:def|class|function|func|fn|const|let|var|struct|interface|type|enum)\s+{re.escape(name)}\b|^\s*{re.escape(name)}\s*(?::[^=]*)?=(?!=)")
+
+    def said(output: dict[str, Any]) -> str | None:
+        if "lines" not in output:
+            return None
+        rows = [(each.split(":", 2)) for each in output["lines"]]
+        rows = [(place, number, code.strip()) for place, number, code in (each for each in rows if len(each) == 3) if word.search(code)]
+        if not rows:
+            return f"{name} stands nowhere in {output['name']}." if output["count"] == len(output["lines"]) else None
+        made, uses = ([row for row in rows if bool(defines.search(row[2])) is kind] for kind in (True, False))
+        shown = lambda some: [f"- {place}:{number}: {code[:120]}" for place, number, code in some]  # noqa: E731
+        more = [f"These are from the first {len(output['lines'])} of {output['count']} lines."] if output["count"] > len(output["lines"]) else []
+        hidden = [f"Not searched, because it may hold secrets: {', '.join(output['not_shown'])}"] if output.get("not_shown") else []
+        return "\n".join([*(["Defined:", *shown(made)] if made else []), *(["Used:", *shown(uses)] if uses else ["Used nowhere else in this project."]), *more, *hidden])
 
     return said
 
