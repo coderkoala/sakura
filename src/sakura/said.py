@@ -1561,6 +1561,41 @@ def finished_meant(text: str, readings: list[str]) -> str:
             "No page number is needed: do not ask for one.")
 
 
+SPORTS = {"ran": "Run", "jogged": "Run", "cycled": "Ride", "biked": "Ride", "swam": "Swim", "walked": "Walk", "hiked": "Walk"}
+WORKOUT = re.compile(rf"\W*(?:today )?i(?:'ve| have)?(?: just)? (?P<sport>{'|'.join(SPORTS)}) (?P<far>\d+(?:[.,]\d+)?) ?(?P<unit>k|km|kilomet(?:er|re)s?|miles?) in (?:(?P<clock>\d{{1,2}}(?::\d\d){{1,2}})(?: (?:minutes|min|hours|h))?|(?:(?P<h>\d+|an?|one|two) ?(?:hours?|h)(?:,? and|,)? ?)?(?:(?P<m>\d+) ?(?:minutes?|mins?|m)(?:,? and|,)? ?)?(?:(?P<s>\d+) ?(?:seconds?|secs?|s))?){_WHEN}\W*", re.I)
+OFFER = re.compile(r"[^.!?\n]*\b(?:want me to|shall i|should i|would you like me to|do you want me to|still (?:open|pending))\b[^\n]*", re.I)
+TAKES_UP = re.compile(r"\W*(?:yes|yeah|yep|no|nope|ok(?:ay)?|sure|please|go ahead|do (?:it|that|both|so)|both|all|the (?:first|second|last)|not now|later|add (?:it|them|that|both)|and\b)", re.I)
+
+
+def workout_meant(text: str) -> str:
+    """ "I ran 5 km in 26:30": minutes under the distance, so that the next run can be compared by the program. The model called 90 seconds 30."""
+    found = WORKOUT.fullmatch(text)
+    if not found or not (found["clock"] or found["h"] or found["m"] or found["s"]):
+        return ""
+    far = float(found["far"].replace(",", "."))
+    if found["clock"]:
+        parts = [int(each) for each in found["clock"].split(":")]
+        minutes = parts[0] * 60 + parts[1] + parts[2] / 60 if len(parts) == 3 else parts[0] + parts[1] / 60
+        if len(parts) == 2 and far > minutes:  # 20 km in 1:05 are an hour and five minutes
+            minutes *= 60
+    else:
+        minutes = (_WORDS.get((found["h"] or "0").lower()) or int(found["h"] or 0)) * 60 + int(found["m"] or 0) + int(found["s"] or 0) / 60
+    when = (found["when"] or "").lower()
+    day = f", on={when.removeprefix('on ')}" if when.startswith(("yesterday", "on ")) else ""
+    title = f"{SPORTS[found['sport'].lower()]} {far:g} {'miles' if found['unit'].lower().startswith('mile') else 'km'}"
+    return f"Sakura: the user tells of their sport. Call records.log now with kind=benchmark, what={title!r} and value={round(minutes, 2):g}, which are minutes{day}. No note. Do not offer it: call it."
+
+
+def offered_before(text: str, messages: list[dict]) -> str:
+    """The same offer came under six answers in a row. Who passes over it has heard it."""
+    if TAKES_UP.match(text):
+        return ""
+    offers = [found[0].strip() for row in messages[-8:] if row["role"] == "assistant" for found in OFFER.finditer(str(row["content"]))]
+    if not offers:
+        return ""
+    return f"Sakura: you have offered this already: {' / '.join(dict.fromkeys(each[:160] for each in offers[-2:]))} The user has heard it. Unless they come back to it now, do not offer it again and do not say that it is still open."
+
+
 def number_unsaid(said: str, capability_id: str, args: dict[str, Any]) -> str:
     """ "I have a headache" names no number, and a model wrote down a three."""
     if capability_id != "records.log" or args.get("kind") != "symptom" or args.get("value") in (None, "") or re.search(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b", said, re.I):

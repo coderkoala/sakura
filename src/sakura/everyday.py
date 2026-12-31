@@ -182,6 +182,7 @@ def _due(output: dict[str, Any]) -> str | None:
     return f"{item['title']}: {date.fromisoformat(item['next_due']):%A %-d %B}, {away}"
 
 
+FASTER = Pattern(r"(?:am i|have i|did i) (?:getting|gotten|got|get|become|becoming) (?:any )?(?:faster|slower|better)(?: (?:at|in|with) (?P<sport>running|cycling|swimming|walking))?|how (?:is|are) my (?P<sport2>running|cycling|swimming|walking|runs)(?: going)?")
 PAGE = Pattern(r"(?:how far (?:am i|did i get|have i (?:got|gotten|read)) (?:with|in|into)|(?:what|which) page am i on in) (?:the book )?(?P<what>[^?]{1,80}?)|where am i in (?:the book )(?P<what2>[^?]{1,80}?)")
 
 
@@ -730,6 +731,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _due)
     if PACKING.fullmatch(plain):
         return Everyday("records.list", {"kind": "packing"}, _packing)
+    if match := FASTER.fullmatch(plain):
+        return Everyday("records.list", {"kind": "benchmark"}, _faster(match["sport"] or match["sport2"] or ""))
     if match := PAGE.fullmatch(plain):
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _page)
     if REMINDERS.fullmatch(plain):
@@ -759,6 +762,19 @@ def meant(text: str, today: date) -> Everyday | None:
         when = date(today.year, month, day)
         return Everyday("numbers.days", {"end": (when if when >= today else when.replace(year=today.year + 1)).isoformat()})
     return None
+
+
+def _faster(sport: str) -> Callable[[dict[str, Any]], str | None]:
+    """The last two times of each distance. The sum is the program's: a model called 90 seconds 30."""
+    begins = {"running": "Run", "runs": "Run", "cycling": "Ride", "swimming": "Swim", "walking": "Walk"}.get(sport, "")
+
+    def said(output: dict[str, Any]) -> str | None:
+        from .records import SPORT, pace
+
+        found = [each for each in output.get("items") or [] if SPORT.fullmatch(each["title"]) and each["title"].startswith(begins) and "latest" in each]
+        return "\n".join(f"{each['title']}: {pace(each)}{'' if 'before' in each else ', the only time so far'}." for each in found) or None
+
+    return said
 
 
 def _page(output: dict[str, Any]) -> str | None:

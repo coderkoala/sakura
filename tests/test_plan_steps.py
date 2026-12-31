@@ -14,8 +14,9 @@ from sakura.money import outlook
 from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
 from sakura.history import about_lines
+from sakura.everyday import meant
 from sakura.hotkey import ALREADY
-from sakura.said import done_meant, filament_meant, finished_meant, number_unsaid, person_meant, project_meant, redraft_meant, took_meant
+from sakura.said import done_meant, filament_meant, finished_meant, number_unsaid, offered_before, person_meant, workout_meant, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
 from sakura.workshop import amount
 from support import make_app
@@ -179,6 +180,25 @@ class PlanStepTests(unittest.TestCase):
         self.assertIn("records.close what='The Hobbit'", finished_meant("I finished The Hobbit, it was great, 9 of 10", ["The Hobbit", "Dune"]))
         for text in ("I finished the dishes", "I finished The Hobbit?", "I read the news"):
             self.assertEqual(finished_meant(text, ["The Hobbit"]), "", text)
+
+    def test_runs_are_compared_by_the_program(self):
+        for text, part in (("I ran 5 km in 28 minutes", "'Run 5 km' and value=28,"), ("I ran 5 km in 26 minutes and 30 seconds", "value=26.5,"), ("I ran 5k in 26:30 yesterday", "value=26.5, which are minutes, on=yesterday"),
+                           ("I cycled 20 km in 1:05", "'Ride 20 km' and value=65,"), ("I walked 3 miles in an hour", "'Walk 3 miles' and value=60,")):
+            self.assertIn(part, workout_meant(text), text)
+        for text in ("I ran 5 km", "I ran 5 km in the rain", "I ran 5 km in ", "I ran the tests in 28 minutes"):
+            self.assertEqual(workout_meant(text), "", text)
+        for value, said in ((28, "Run 5 km: 28:00"), (26.5, "Run 5 km: 26:30, 1:30 faster than the last time (28:00)"), (27, "Run 5 km: 27:00, 0:30 slower than the last time (26:30)")):
+            done = self.app.executor.execute("records.log", {"kind": "benchmark", "what": "Run 5 km", "value": value}, interactive_approver=lambda _payload: True)
+            self.assertEqual(self.app.registry.get("records.log").answer_fn(self.app.executor.context(), done.args, done.output), said)
+        asked = meant("Am I getting faster at running?", date.today())
+        found = self.app.executor.execute(asked.capability, asked.args)
+        self.assertEqual(asked.say(found.output), "Run 5 km: 27:00, 0:30 slower than the last time (26:30).")
+
+    def test_an_offer_that_was_passed_over_is_not_made_again(self):
+        talk = [{"role": "user", "content": "x"}, {"role": "assistant", "content": "It is saved.\n\nWant me to add the booking reminder?"}]
+        self.assertIn("Want me to add the booking reminder?", offered_before("What will the trip cost me?", talk))
+        for text, before in (("Yes, do that", talk), ("Add it for Friday", talk), ("What will it cost?", talk[:1])):
+            self.assertEqual(offered_before(text, before), "", text)
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

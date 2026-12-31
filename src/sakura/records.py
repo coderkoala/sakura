@@ -471,6 +471,7 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
     if kind.id == "benchmark" and len(numbers) > 1 and numbers[1]["value"]:
         change = (numbers[0]["value"] - numbers[1]["value"]) / abs(numbers[1]["value"]) * 100
         out["change_percent"] = round(change, 1)
+        out["before"] = numbers[1]["value"]
         out["worse"] = (change if fields.get("better", "lower").lower() != "higher" else -change) > 5
     if kind.id in STEPS:
         ticked = {int(each["value"]) for each in numbers}
@@ -495,6 +496,23 @@ def when(days: int) -> str:
     if days in (1, -1):
         return "tomorrow" if days == 1 else "yesterday"
     return f"in {days} days" if days > 0 else f"{-days} days ago"
+
+
+SPORT = re.compile(r"(?:Run|Ride|Swim|Walk) [\d.]+ (?:km|miles)")  # the title of a distance, whose number is the minutes it took
+
+
+def clock(minutes: float) -> str:
+    """26.5 as 26:30, and 65 as 1:05:00."""
+    seconds = round(minutes * 60)
+    return f"{seconds // 3600}:{seconds // 60 % 60:02}:{seconds % 60:02}" if seconds >= 3600 else f"{seconds // 60}:{seconds % 60:02}"
+
+
+def pace(item: dict[str, Any]) -> str:
+    """A run beside the one before."""
+    now, before = item["latest"], item.get("before")
+    if before is None or round(now * 60) == round(before * 60):
+        return clock(now) + (", as fast as the last time" if before is not None else "")
+    return f"{clock(now)}, {clock(abs(now - before))} {'faster' if now < before else 'slower'} than the last time ({clock(before)})"
 
 
 def line(item: dict[str, Any], today: date) -> str:
@@ -527,11 +545,14 @@ def line(item: dict[str, Any], today: date) -> str:
         parts.append(f"{item['count']:g} there" + (f", in {fields['place']}" if fields.get("place") else "") + (", to buy again" if item["short"] else ""))
     if "page" in item:
         parts.append(f"page {item['page']:g}" + (f" of {fields['length']:g}" if fields.get("length") else ""))
-    if "latest" in item:
+    timed = item["kind"] == "benchmark" and "latest" in item and SPORT.fullmatch(item["title"])
+    if timed:
+        parts.append(pace(item))
+    elif "latest" in item:
         change = item["change_30_days"]
         unit = fields.get("unit") or fields.get("currency") or ("of 10" if item["kind"] == "symptom" else "")
         parts.append(money(item["latest"], unit) + (f" ({'+' if change >= 0 else ''}{money(change, unit).removesuffix(unit).strip()} in 30 days)" if change is not None else ""))
-    if "change_percent" in item:
+    if "change_percent" in item and not timed:
         parts.append(f"{item['change_percent']:+g}% since the last run" + (", worse" if item["worse"] else ""))
     if "steps_left" in item:
         parts.append(f"{len(item['steps_left'])} of {len(fields['steps'])} steps left")
@@ -1157,7 +1178,7 @@ def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             args = _pages(args, found)
     if new:
         # One paracetamol is no treatment: without a rhythm that was said, nobody is told tomorrow to take it again. One call to the mother is none either.
-        made = _guard(lambda: _store(ctx).add(new.id, args["what"], **({"every": "never"} if new.id in ("medicine", "routine") else {})))
+        made = _guard(lambda: _store(ctx).add(new.id, args["what"], **({"every": "never"} if new.id in ("medicine", "routine") else {}), **({"fields": {"unit": "min", "better": "lower"}} if new.id == "benchmark" and SPORT.fullmatch(args["what"]) else {})))
         try:
             return {"item": _guard(lambda: _store(ctx).log(made["id"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
         except CapabilityError:
