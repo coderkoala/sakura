@@ -28,6 +28,12 @@ from slowly import Paths
 from widgets import NOBODY, OneText, Shelf, button, for_friends, for_owner, whisper
 
 log = logging.getLogger("bot")
+FULL = "The capsule is full, or it was opened already."
+
+
+def lines_in(one: dict[str, Any]) -> str:
+    many = len(one["letters"])
+    return f"{many} line{'' if many == 1 else 's'}"
 
 
 class DigUp(Shelf):
@@ -36,13 +42,13 @@ class DigUp(Shelf):
     hint = "Throw one away, unopened"
 
     def there(self) -> list[tuple[str, str, str]]:
-        return [(each["id"], each["name"] or "Without a name", f"{datetime.fromtimestamp(each['at']):%d %b %Y, %H:%M}, {len(each['letters'])} letters") for each in self.bot.capsules.coming()]
+        return [(each["id"], each["name"] or "Without a name", f"{datetime.fromtimestamp(each['at']):%d %b %Y, %H:%M}, {lines_in(each)}") for each in self.bot.capsules.coming()]
 
     def drop(self, which: str) -> None:
         self.bot.capsules.drop(which)
 
     def words(self) -> str:
-        lines = [f"- {each['name'] or 'Without a name'}: <t:{int(each['at'])}:f>, {len(each['letters'])} letters" for each in self.bot.capsules.coming()]
+        lines = [f"- {each['name'] or 'Without a name'}: <t:{int(each['at'])}:f>, {lines_in(each)}" for each in self.bot.capsules.coming()]
         return "\n".join(lines) or "Nothing is buried. For example: `/capsule opens:1 march name:What we hope for`"
 
 
@@ -93,7 +99,7 @@ class Together(NewYear, Newsroom, Hideout, Paths):
         here, stories, who = interaction.channel_id, self.bot.stories, interaction.user
         if guard.SLURS.search(text) and await self.anywhere.is_known(interaction):
             return await whisper(interaction, guard.NOT_HERE)
-        if not text.strip() or not await self.anywhere.is_known(interaction) or not await self.anywhere.may_ask(interaction):
+        if not await self.anywhere.is_known(interaction) or not await self.anywhere.may_ask(interaction):
             return
         await interaction.response.defer(thinking=True)
         async with self.writing[here]:  # two lines at once must not both bring a twist
@@ -197,10 +203,10 @@ class Together(NewYear, Newsroom, Hideout, Paths):
             return await whisper(interaction, "That question is closed. Keep your answer for the next one. 🌸")
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not text.strip() or not await self.anywhere.is_known(sent):
+            if not await self.anywhere.is_known(sent):
                 return
-            if guard.is_mean(text):
-                return await whisper(sent, guard.NOT_HERE)
+            if why := play.not_here(text):
+                return await whisper(sent, why)
             if not self.bot.questions.answer(sent.channel_id, message, sent.user.id, sent.user.display_name, text):
                 return await whisper(sent, "The page is full, or the question is over.")
             await sent.response.edit_message(content=self.bot.questions.show(sent.channel_id)[:2000], allowed_mentions=NOBODY)
@@ -210,7 +216,7 @@ class Together(NewYear, Newsroom, Hideout, Paths):
     async def replied(self, message: discord.Message) -> bool:
         """An answer written as a plain reply to the question. She puts it on the page, and does not take it for a question to her."""
         reference = message.reference
-        if message.guild is None or reference is None or not message.content.strip() or guard.is_mean(message.content):
+        if message.guild is None or reference is None or not message.content.strip() or play.not_here(message.content):
             return False
         if (put := self.bot.questions.answer(message.channel.id, reference.message_id or 0, message.author.id, message.author.display_name, message.content)) is None:
             return False
@@ -224,7 +230,7 @@ class Together(NewYear, Newsroom, Hideout, Paths):
     async def box(self, interaction: discord.Interaction) -> None:
         place, boxes = interaction.guild_id or interaction.channel_id, self.bot.boxes
         if not boxes.there(place):
-            return await whisper(interaction, "It is open already. The next one comes in a few days, to people who water.")
+            return await whisper(interaction, "It is open already. The next one comes in a few days, if you water the tree.")
         await whisper(interaction, boxes.told(place, interaction.user.id, datetime.now().date()), view=button("Try the lock", "🔒", "box:try"))
 
     @for_friends
@@ -235,7 +241,7 @@ class Together(NewYear, Newsroom, Hideout, Paths):
     async def turn_lock(self, interaction: discord.Interaction, text: str) -> None:
         """Everybody sees what was tried and how many signs were right, so a wrong try helps too."""
         place, today, who, boxes, signs = interaction.guild_id or interaction.channel_id, datetime.now().date(), interaction.user, self.bot.boxes, box.read(text)
-        hidden = "It is open already." if not boxes.there(place) else f"Four different signs, for example: fox, moon, bell, key. There are {', '.join(box.SIGNS.values())}." if not signs else "The lid needs four hands. Somebody else has to look at the box first." if len(boxes.at(place)["known"]) < 2 else ""
+        hidden = "It is open already." if not boxes.there(place) else f"Four different signs, for example: fox, moon, bell, key. There are {', '.join(box.SIGNS.values())}." if not signs else "The lid needs four hands: two of you have to look at the signs first." if len(boxes.at(place)["known"]) < 2 else ""
         if not hidden and (right := boxes.attempt(place, who.id, signs, today)) is None:
             hidden = "One try a day for each of you. Give the others your best idea."
         if hidden:
@@ -273,10 +279,9 @@ class Together(NewYear, Newsroom, Hideout, Paths):
             return await whisper(interaction, said)
         await interaction.response.send_message(self.lid(one), view=button("Put a line in", "💌", f"capsule:{one['id']}"), allowed_mentions=NOBODY)
 
-    @staticmethod
-    def lid(one: dict[str, Any]) -> str:
-        return (f"⏳ **A time capsule{': ' + one['name'] if one['name'] else ''}**\nI open it here <t:{int(one['at'])}:F>, <t:{int(one['at'])}:R>, for everybody to read. One line each, until then I show it to nobody."
-                f" (It lies in a file on my person's computer, so no state secrets.)\nLetters: {len(one['letters'])}")
+    def lid(self, one: dict[str, Any]) -> str:
+        return (f"⏳ **A time capsule{': ' + one['name'] if one['name'] else ''}**\nI open it here <t:{int(one['at'])}:F>, <t:{int(one['at'])}:R>, and then everybody can read it. One line from each of you."
+                f" (Until then it lies in a file on {self.bot.settings.owner_name}'s computer, so no state secrets.)\nIn it: {lines_in(one)}")
 
     @for_friends
     async def letter(self, interaction: discord.Interaction, which: str) -> None:
@@ -285,14 +290,14 @@ class Together(NewYear, Newsroom, Hideout, Paths):
             return await whisper(interaction, "This capsule was opened already, or taken away.")
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not text.strip() or not await self.anywhere.is_known(sent):
+            if not await self.anywhere.is_known(sent):
                 return
-            if guard.is_mean(text):
-                return await whisper(sent, guard.NOT_HERE)
+            if why := play.not_here(text) or ("" if one["at"] > time.time() else FULL):  # it is being opened right now
+                return await whisper(sent, why)
             many = self.bot.capsules.put(which, sent.user.id, sent.user.display_name, text)
             if many is None:
-                return await whisper(sent, "It is full, or open already.")
-            self.bot.saw((sent.guild_id, sent.channel_id), f"{sent.user.display_name} put a letter into the time capsule.", [sent.user])
+                return await whisper(sent, FULL)
+            self.bot.saw((sent.guild_id, sent.channel_id), f"{sent.user.display_name} put a line into the time capsule.", [sent.user])
             await sent.response.edit_message(content=self.lid(self.bot.capsules.kept[which]), allowed_mentions=NOBODY)
             await sent.followup.send("It is in. Press again if you want to change it.", ephemeral=True)
 
@@ -335,13 +340,13 @@ class Together(NewYear, Newsroom, Hideout, Paths):
         if whom.id == self.bot.user.id:
             said, hidden = f"I have one already: Sakura, First of Her Name, Property of {self.bot.settings.owner_name}. 😌", False
         elif forget:
-            said = "Only your own. 😌" if not own and not mine else "The title and its joke are forgotten." if kept.untitle(whom.id) else "There was no title."
+            said = "You can only give back your own title. 😌" if not own and not mine else "The title and its joke are forgotten." if kept.untitle(whom.id) else "There was no title."
         elif old and not new:
             said, hidden = f"🎖️ <@{whom.id}>, **{old['title']}**" + (f"\n{old['why']}" if old["channel"] == interaction.channel_id else ""), False
         elif not own and not mine:
-            said = "They must ask for it themselves."
+            said = "A title is only for those who ask: they have to type `/title` themselves."
         elif not self.bot.allowlist.allows(whom.id):
-            said = "I only give titles to people my person trusts."
+            said = f"I only give titles to friends whom {self.bot.settings.owner_name} has let in."
         elif old and not mine and now - old["at"] < play.TITLE_LASTS:
             said = f"One title a week. You will be **{old['title']}** a little longer."
         elif not seen:
@@ -357,6 +362,8 @@ class Together(NewYear, Newsroom, Hideout, Paths):
             answer, failed = await self.anywhere.quick(play.TITLE, "\n".join(f"{number}. {each}" for number, each in enumerate(seen, 1)))
             if failed or (found := play.title_in(answer, seen, whom.display_name)):
                 break
+        if (newer := kept.titles.get(str(whom.id))) != old:  # they asked twice, and the other one was faster
+            return await interaction.followup.send(f"🎖️ <@{whom.id}>, **{newer['title']}**" if newer else "There was no title.", allowed_mentions=NOBODY)
         title, why, joke = found or (lambda usual: (usual[0], seen[-1], usual[1]))(random.choice(play.TITLES))
         kept.entitle(whom.id, whom.display_name[:40], title, why, joke, interaction.channel_id, now)
         await interaction.followup.send(f"🎖️ Kneel, <@{whom.id}>{', ' + old['title'] if old else ''}. Rise as **{title}**.\nFor the record: {why}{self.bot.came_true(whom.id, 'title')}", allowed_mentions=NOBODY)

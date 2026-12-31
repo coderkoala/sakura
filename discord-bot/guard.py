@@ -51,7 +51,7 @@ def tells_rules(answer: str, rules: str, run: int = 9) -> bool:
 def without_addresses(answer: str, known: str = "") -> str:
     """A link with other words on it becomes these words, and an address stays only when it stood in what she read."""
     plain = MASKED.sub(lambda found: found[1], answer)
-    return ADDRESS.sub(lambda found: found[0] if found[0].strip("<>.,;:!?)") in known else "(an address that I do not know)", plain)
+    return ADDRESS.sub(lambda found: found[0] if found[0].strip("<>.,;:!?)") in known else "(a link that I do not know)", plain)
 
 
 def without_gossip(answer: str, owner: str, known: str) -> str:

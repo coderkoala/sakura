@@ -273,7 +273,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         if not (place := getattr(message.guild, "id", 0)) or not off and not hints.ON.fullmatch(said):
             return False
         self.hints.switch(place, not off, datetime.now().date())
-        await self.reply(message, "Then I keep my games to myself here. \"What games are there?\" still finds them. 🌸" if off else "Good. Once a day at most, and only when it fits. 🌸")
+        await self.reply(message, "Then I give no more tips about games here. \"What games are there?\" still finds them. 🌸" if off else "Good. Once a day at most, and only when it fits. 🌸")
         return True
 
     def meanings(self) -> tuple[Any, ...]:
@@ -472,7 +472,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
                 self.friends.count("petal", each)
         said = garden.told(found, who.id == self.settings.owner, self.settings.owner_name)
         if found["done"] and self.boxes.comes(place, self.trees.at(place)["water"], sum(self.allowlist.allows(each) for each in found["by"]), datetime.now().date()):
-            said += "\n📦 **Something stands under the tree.** A small box, with four signs on its lock. Each of you can find out two of them. Press **The box**."
+            said += "\n📦 **Something stands under the tree.** A small box, with four signs on its lock. Each of you gets to see two of them. Press **The box**."
         return found["done"], said
 
     def picture(self, place: int) -> str:
@@ -496,7 +496,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         others = [each for each in self.trees.today(place, datetime.now().date()) if self.allowlist.allows(each)]
         if not (found := self.day.halves(who, others, place, time.time())):
             return ""
-        return f"🌸 One petal, torn in two, for <@{found[0]}> and <@{who}>: *{found[1]}*\n-# Fight a `/duel` with each other, or each write a line of our `/story` within a day, and it comes true."
+        return f"🌸 One petal, torn in two, for <@{found[0]}> and <@{who}>: *{found[1]}*\n-# It comes true if you fight a `/duel` with each other today, or each write a line of our `/story`."
 
     def fits(self, place: int, people: set[int], wrote: bool = False) -> str:
         if not (one := self.day.fits(place, people, time.time(), wrote)):
@@ -540,14 +540,14 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
                 self.leave_games(who)
-            await self.reply(message, "Done: you are in no newspaper of mine, and what you gave to my games is gone: lines, promise, word for the year, excuses, open boards, the note with the gnome, your moments in the jar, the names you gave on the island, your name in the list of firsts, and what you told me that you like. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
+            await self.reply(message, "Done. I have forgotten what you like and what you gave to my games: wishes, promises, excuses, good moments, letters, names. What stays: your scores, your title, the lines in our stories without your name, and for a day my notes. The newspaper leaves you out until you say \"Sakura, put me back in the newspaper\". 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
         if message.guild is None and not re.search(r"petal|\b(?:y?our|the)\W+news ?paper\W*$", said, re.I):
             return False  # "what is in today's newspaper?" asks for the real one
         if message.guild is None:
-            await self.reply(message, "The newspaper only appears in a server. Ask me there. What we say here is not in it. 📰")
+            await self.reply(message, "The newspaper belongs to a server. Ask me there. What we say here is never in it. 📰")
             return True
         async with message.channel.typing():
             words, view = await self.anywhere.together.paper(message.guild.id, message.channel.id, who)
@@ -612,7 +612,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
 
     def leave_games(self, who: int) -> None:
         """What somebody put into the games goes, in every server."""
-        for each in (self.january, self.gnome, self.museum, self.crosses, self.jar, self.island, self.firsts, self.friends, self.lately):
+        for each in (self.january, self.gnome, self.museum, self.crosses, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -622,7 +622,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         if not new and not museum.VISIT.fullmatch(said):
             return False
         if message.guild is None:
-            await self.reply(message, "The Museum of Excuses only works in a server, where others can visit it. Say it to me there. 🖼️")
+            await self.reply(message, "The Museum of Excuses belongs to a server, where others can visit it. Say it to me there. 🖼️")
             return True
         self.museum.tidy(now)
         if not new:
@@ -638,10 +638,13 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         elif play.TOUCHY.search(text) or guard.is_mean(text):
             await self.reply(message, museum.DODGE)
         elif self.museum.is_full_of(message.guild.id, who.id, now):
-            await self.reply(message, "Three excuses a day are the limit. Come back tomorrow, late if you like.")
+            await self.reply(message, museum.FULL)
         else:
             async with message.channel.typing():
                 plate = await self.curated(text[:museum.LONGEST])
+            if self.museum.is_full_of(message.guild.id, who.id, now):  # several at once
+                await self.reply(message, museum.FULL)
+                return True
             piece = self.museum.hang(message.guild.id, who.id, who.display_name, text, plate, now)
             self.saw((message.guild, message.channel.id), f"{who.display_name} hung an excuse in the museum.", [who])
             await self.reply(message, f"🔨 It hangs.\n\n{self.plate(piece)}")
@@ -686,7 +689,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         if not gnome.ASKED.fullmatch(self.without_me(message.content)):
             return False
         if message.guild is None:
-            await self.reply(message, "Bertil only plays in a server, where somebody can look for him. Ask me there. 🧙")
+            await self.reply(message, "The gnome lives in a server, where somebody can look for him. Ask me there. 🧙")
             return True
         self.gnome.news(message.guild.id, message.author.id)  # they see it now
         words, view = self.anywhere.together.gnome_page(message.guild.id)

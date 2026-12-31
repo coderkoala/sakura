@@ -41,6 +41,11 @@ class Capsules(Kept):
     def change(self, which: str, **new: Any) -> None:
         self.write({**self.kept, which: {**self.kept[which], **new}})
 
+    def leave(self, who: int) -> None:
+        new = {which: {**one, "letters": {each: letter for each, letter in one["letters"].items() if each != str(who)}} for which, one in self.kept.items()}
+        if new != self.kept:
+            self.write(new)
+
     def drop(self, which: str) -> None:
         self.write({each: one for each, one in self.kept.items() if each != which})
 

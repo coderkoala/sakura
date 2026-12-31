@@ -34,9 +34,6 @@ class Boxes(Kept):
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place), {"signs": [], "known": {}, "looked": {}, "tried": {}, "found": [], "opened": ""})
 
-    def keep(self, place: int, **new: Any) -> None:
-        self.write({**self.kept, str(place): {**self.at(place), **new}})
-
     def there(self, place: int) -> bool:
         return bool(self.at(place)["signs"])
 
@@ -45,7 +42,7 @@ class Boxes(Kept):
         one = self.at(place)
         if one["signs"] or waterings < YOUNG or gardeners < 2 or one["opened"] and today < date.fromisoformat(one["opened"]) + RESTS:
             return False
-        self.keep(place, signs=random.sample(list(SIGNS), 4), known={}, looked={}, tried={})
+        self.change(place, signs=random.sample(list(SIGNS), 4), known={}, looked={}, tried={})
         return True
 
     def look(self, place: int, who: int, today: date) -> tuple[list[int], bool]:
@@ -57,7 +54,7 @@ class Boxes(Kept):
         many = [sum(number in known for known in one["known"].values()) for number in range(4)]
         free = [number for number in range(4) if number not in mine]
         new = random.choice([number for number in free if many[number] == min(many[each] for each in free)])
-        self.keep(place, known={**one["known"], me: [*mine, new]}, looked={**one["looked"], me: today.isoformat()})
+        self.change(place, known={**one["known"], me: [*mine, new]}, looked={**one["looked"], me: today.isoformat()})
         return [*mine, new], True
 
     def told(self, place: int, who: int, today: date) -> str:
@@ -73,7 +70,7 @@ class Boxes(Kept):
         one, me = self.at(place), str(who)
         if one["tried"].get(me) == today.isoformat():
             return None
-        self.keep(place, tried={**one["tried"], me: today.isoformat()})
+        self.change(place, tried={**one["tried"], me: today.isoformat()})
         return sum(each == right for each, right in zip(signs, one["signs"]))
 
     def open(self, place: int, today: date) -> tuple[str, list[int]]:
@@ -81,7 +78,7 @@ class Boxes(Kept):
         one = self.at(place)
         left = [each for each in FINDS if each not in one["found"]] or list(FINDS)
         find = random.choice(left)
-        self.keep(place, signs=[], known={}, looked={}, tried={}, opened=today.isoformat(), found=[*(one["found"] if len(left) < len(FINDS) else []), find])
+        self.change(place, signs=[], known={}, looked={}, tried={}, opened=today.isoformat(), found=[*(one["found"] if len(left) < len(FINDS) else []), find])
         return find, [int(who) for who in one["known"]]
 
 

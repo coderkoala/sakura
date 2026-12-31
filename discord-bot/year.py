@@ -105,6 +105,11 @@ class Turns(Kept):
         self.keep(place, {**one, "wishes": {**one["wishes"], year: {**wishes, str(who): {"name": name[:40] or "?", "text": " ".join(text.split())[:LONGEST]}}}}, now)
         return True
 
+    def leave(self, who: int) -> None:
+        new = {place: {**one, "wishes": {year: {each: wish for each, wish in wishes.items() if each != str(who)} for year, wishes in one["wishes"].items()}} for place, one in self.kept.items()}
+        if new != self.kept:
+            self.write(new)
+
     def show(self, place: int, now: datetime, tree: dict[str, Any]) -> str:
         """The page of today, or nothing on most other days."""
         one, when, year = self.at(place), phase(now.date()), new_one(now)

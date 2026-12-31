@@ -91,8 +91,8 @@ async def referee(anywhere: Any, duel: Duel) -> tuple[str, Any]:
 async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, topic: str) -> None:
     bot, first, herself = anywhere.bot, interaction.user, anywhere.bot.user.id
     here = interaction.channel_id
-    refused = ("With yourself? I admire it, but no." if second.id == first.id else "They are not on my list, so I do not lend them a sword. My person can let them in." if second.id != herself and not bot.allowlist.allows(second.id)
-               else "One duel at a time. I only have one whistle." if here in anywhere.duels else "")
+    refused = ("With yourself? I admire it, but no." if second.id == first.id else f"I may not play with them yet. Only {bot.settings.owner_name} can let them in." if second.id != herself and not bot.allowlist.allows(second.id)
+               else "One duel at a time in this channel. I only have one whistle." if here in anywhere.duels else "")
     if refused:
         return await whisper(interaction, refused)
     duel = Duel(bot, first, second, " ".join(topic.split())[:150] or random.choice(play.DUELS))

@@ -52,9 +52,6 @@ class Gnome(Kept):
     def at(self, place: int) -> dict[str, Any]:
         return {"round": 0, "finds": 0, "hider": 0, "finder": 0, "at": 0, "spot": None, "note": "", "looked": {}, "tried": [], "been": {}, "tell": [], **self.kept.get(str(place), {})}
 
-    def change(self, place: int, **new: Any) -> None:
-        self.write({**self.kept, str(place): {**self.at(place), **new}})
-
     def there(self, place: int) -> bool:
         """Whether they play with him here."""
         return self.at(place)["round"] > 0
@@ -107,7 +104,7 @@ class Gnome(Kept):
         if who not in one["tell"]:
             return ""
         self.change(place, tell=[each for each in one["tell"] if each != who])
-        return "Bertil is hidden again, and nobody has told you. \"Where is the gnome?\" shows where to look." if one["spot"] is not None else "Somebody has found Bertil where you hid him. \"Where is the gnome?\" shows what he says about it."
+        return "Our gnome is hidden again. \"Sakura, where is the gnome?\" shows where to look." if one["spot"] is not None else "Somebody has found the gnome that you hid. \"Sakura, where is the gnome?\" shows what he says about it."
 
     def leave(self, who: int) -> None:
         """Nothing of one person any more, in every server. When they had hidden him, he comes home."""
@@ -128,9 +125,9 @@ class Gnome(Kept):
         sigh = f"\n-# {SIGHS[one['round'] % len(SIGHS)]}" if len(one["been"]) > 2 else ""
         if one["spot"] is not None:
             tried = [f"{SPOTS[spot][0]} <@{who}> looked {SPOTS[spot][1]}: not there, but **{many} step{'' if many == 1 else 's'}** away." for who, spot in one["tried"] for many in (steps(spot, one["spot"]),)]
-            return "\n".join([f"🔎 **{name}** is gone! <@{one['hider']}> hid him <t:{int(one['at'])}:R>.{sigh}", *tried, "-# One look a day each, on Tuesdays two. After a wrong one I say how many steps away he is: up, down, left and right, as the buttons stand."])
+            return "\n".join([f"🔎 **{name}** is gone! <@{one['hider']}> hid him <t:{int(one['at'])}:R>.{sigh}", *tried, "-# One look a day each, on Tuesdays two. If he is not there, I say how many steps away he is. One step is one button up, down, left or right."])
         if not one["finds"] or not one["finder"]:
-            return f"🧙 **{name}** stands beside our tree and looks innocent.{sigh}\nHide him! The others look for him, one look a day each. It goes well with two people, also when you are never here at the same time."
+            return f"🧙 **{name}** stands beside our tree and looks innocent.{sigh}\nHide him! The others look for him, one look a day each. Two people are enough, and you need not be here at the same time."
         spot = list(one["been"])[-1]
         note = f"\n📝 <@{one['hider']}> had left a note: “{clean(one['note'])}”" if one["note"] and one["hider"] else ""
         chapter = STORY[(one["finds"] - 1) % len(STORY)].format(bird=BIRDS[(one["finds"] - 1) // len(STORY) % len(BIRDS)])

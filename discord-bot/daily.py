@@ -66,6 +66,11 @@ class Questions(Kept):
         self.keep(channel, {**one, "answers": answers, "ignored": 0})
         return True
 
+    def leave(self, who: int) -> None:
+        new = {channel: {**one, "answers": {each: said for each, said in one["answers"].items() if each != str(who)}} for channel, one in self.kept.items()}
+        if new != self.kept:
+            self.write(new)
+
     def show(self, channel: int) -> str:
         one = self.kept[str(channel)]
         return f"☀️ **Question of the day**\n{one['question']}" + "".join(f"\n💬 <@{who}>: {each['text']}" for who, each in one["answers"].items())

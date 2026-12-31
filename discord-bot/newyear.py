@@ -14,7 +14,7 @@ import guard
 import january
 import play
 import year
-from widgets import BLUE, GREEN, GREY, NOBODY, OneText, button, buttons, for_friends, whisper
+from widgets import BLUE, GREEN, GREY, NOBODY, OneText, button, buttons, chosen, for_friends, whisper
 
 log = logging.getLogger("bot")
 
@@ -44,14 +44,14 @@ class NewYear:
 
         async def put(sent: discord.Interaction, text: str) -> None:
             said = " ".join(text.split())[: january.LONGEST]
-            if not said or not await self.anywhere.is_known(sent):
+            if not await self.anywhere.is_known(sent):
                 return
             if play.HEAVY.search(text) or january.TENDER.search(text):
                 return await whisper(sent, play.HELD if play.HEAVY.search(text) else january.GENTLE)
             which = secrets.token_hex(4)
             self.offered = dict([*self.offered.items(), (which, (place, sent.user.id, said))][-50:])
             view = buttons(("Yes, ask me once", "", f"promise:yes:{which}", GREEN), ("No, do not ask", "", f"promise:no:{which}", GREY))
-            await whisper(sent, f"🤞 “{discord.utils.escape_markdown(said)}”\nShall I ask you how it is going? Once: when you call me here after a week. I do not say aloud what it is.", view=view)
+            await whisper(sent, f"🤞 “{discord.utils.escape_markdown(said)}”\nShall I ask you once how it is going, when you call me here after a week? I will not say what it is.", view=view)
 
         await interaction.response.send_modal(OneText("A small promise to yourself", "Small and kind. For example: call grandma on Sundays", put))
 
@@ -65,7 +65,7 @@ class NewYear:
             said = "Then I have forgotten it already. It is yours. 🌸"
         else:
             at = self.bot.january.promise(place, who, text, time.time())
-            said = f"Good. After <t:{int(at)}:D> I ask once, and never again. Until then it lies in a file on the computer of {self.bot.settings.owner_name}. \"Sakura, forget my promise\" deletes it. 🌸"
+            said = f"Good. After <t:{int(at)}:D> I ask you once. Until then it lies in a file on {self.bot.settings.owner_name}'s computer. \"Sakura, forget my promise\" deletes it. 🌸"
         await interaction.response.edit_message(content=said, view=None, allowed_mentions=NOBODY)
 
     async def bring_the_word(self, message: discord.Message) -> bool:
@@ -154,7 +154,7 @@ class NewYear:
             await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
 
         if what == "word:vote":
-            await put(interaction, str(((interaction.data or {}).get("values") or [""])[0]))
+            await put(interaction, chosen(interaction))
         else:
             await interaction.response.send_modal(OneText("Our word of the year", "One word. Everybody here sees it, with your name", put))
 
@@ -170,15 +170,13 @@ class NewYear:
             return
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not text.strip() or not await self.anywhere.is_known(sent):
+            if not await self.anywhere.is_known(sent):
                 return
             now, where = datetime.now(), (sent.guild_id, sent.channel_id)
             if not can(now):  # it ended while they were writing
                 return await whisper(sent, "The year was faster than you.")
-            if play.HEAVY.search(text):
-                return await whisper(sent, play.HELD)
-            if not burns and guard.is_mean(text):
-                return await whisper(sent, guard.NOT_HERE)
+            if why := play.HELD if play.HEAVY.search(text) else "" if burns else play.not_here(text):
+                return await whisper(sent, why)
             if burns:
                 self.bot.years.burn(place, now)
                 self.bot.saw(where, f"{sent.user.display_name} left something behind in the old year. I did not look.", [sent.user])

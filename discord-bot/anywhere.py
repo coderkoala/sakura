@@ -235,7 +235,7 @@ class Anywhere:
                 await interaction.response.send_message(view.words(), ephemeral=True, **({"view": view} if view.children else {}))
 
         @tree.command(name="quiz", description="A question for everybody here. The first tap counts")
-        @app_commands.describe(topic="Leave it out, and I choose", seconds="How long you have", game="A question is for my person to ask. Petals and twenty are for everybody I know")
+        @app_commands.describe(topic="Leave it out, and I choose", seconds="How long you have", game="Only my person can start a question. Petals and twenty are for friends, too")
         @app_commands.choices(game=[app_commands.Choice(name="a question", value="question"), app_commands.Choice(name="petals: guess my word", value="petals"), app_commands.Choice(name="twenty: guess what I am thinking of", value="twenty")])
         async def quiz(interaction: discord.Interaction, topic: str = "", seconds: app_commands.Range[int, 10, 120] = 30, game: str = "question") -> None:
             await (petals.begin(self, interaction) if game == "petals" else twenty.begin(self, interaction) if game == "twenty" else self.quiz(interaction, topic, seconds))
@@ -276,7 +276,7 @@ class Anywhere:
                 at = reminders.moment(year.counted(when, datetime.now()), datetime.now())
                 said = f"⏳ **{what[:200]}** <t:{int(at.timestamp())}:R>, <t:{int(at.timestamp())}:F>" if at else "I do not understand that time. For example: friday 18:00, 5 march."
                 if at and self.is_owner(interaction) and (here := self.member_at(interaction)) and self.bot.count_down(at, what[:200], here):
-                    said += "\nI call it out here when it is time. My person can take that away with `/reminders`."
+                    said += "\nI call it out here when it is time. `/reminders` takes that away."
                 await interaction.response.send_message(said, ephemeral=at is None)
 
         @tree.command(name="focus", description="You work, I guard the door and tell you when it is over")
@@ -526,7 +526,7 @@ class Anywhere:
         if forget:
             self.bot.post.leave(who.id)
             self.bot.leave_games(who.id)
-            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards, their moments in the jar, their names on the island and in the list of firsts, what they like and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} What they like, their title and all that they gave to the games is deleted. Their scores stay, and the lines in our stories, without a name. The newspaper leaves them out until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"

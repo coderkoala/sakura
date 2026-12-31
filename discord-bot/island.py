@@ -25,10 +25,10 @@ FOUND = {  # what stands on a field: its sign, what it is, and what is odd about
 SHORE = "🏕️"
 SETS_OUT = "Which way? You go one field today. What is there, nobody knows yet."
 WENT = "You have walked far enough for one day. Put your feet up: tomorrow there is more island. 🥾"
-WHOLE = "🎉 **That was the last white spot.** The island is whole: {many} places, found by {people} of you, and not one of them would have a name without you. From tomorrow on somebody may see another island on the horizon."
+WHOLE = "🎉 **That was the last white spot.** The island is whole: {many} places, found by {people} of you, and not one of them would have a name without you. Tomorrow there may be another island on the horizon."
 WAITS = "The map is finished. Another island shows itself tomorrow at the earliest."
 TAKEN = "Somebody was there a moment before you. Look at the map again, there is more to find."
-NOT_A_NAME = "That will not go onto a map. A name has 2 to 32 letters, no address, and nothing about looks, origin or faith."
+NOT_A_NAME = "That will not go onto a map. A name has 2 to 32 letters, no link, and nothing about looks, origin or faith."
 
 
 def spot(field: str) -> tuple[int, int]:
@@ -55,9 +55,6 @@ class Island(Kept):
 
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place)) or {"number": 1, "whole": "", "went": {}, "fields": {START: {"who": 0, "name": "", "sign": SHORE}}}
-
-    def _keep(self, place: int, **new: Any) -> None:
-        self.write({**self.kept, str(place): {**self.at(place), **new}})
 
     def there(self, place: int) -> bool:
         return str(place) in self.kept
@@ -105,7 +102,7 @@ class Island(Kept):
         new = {"who": who, "name": name, "sign": self.sign(place, field)}
         fields = {**one["fields"], field: new}
         went = {**{each: day for each, day in one["went"].items() if day == today.isoformat()}, str(who): today.isoformat()}
-        self._keep(place, fields=fields, went=went, whole=today.isoformat() if len(fields) == WIDE * HIGH else "")
+        self.change(place, fields=fields, went=went, whole=today.isoformat() if len(fields) == WIDE * HIGH else "")
         return "", new
 
     def unname(self, place: int, name: str, who: int, called: str, owner: int) -> bool | None:
@@ -117,7 +114,7 @@ class Island(Kept):
         meant = len(called) > 1 and re.search(rf"(?<!\w){re.escape(called)}(?!\w)", one["fields"][field]["name"], re.I)
         if who not in (one["fields"][field]["who"], owner) and not meant:
             return False
-        self._keep(place, fields={**one["fields"], field: {**one["fields"][field], "name": ""}})
+        self.change(place, fields={**one["fields"], field: {**one["fields"][field], "name": ""}})
         return True
 
     def leave(self, who: int) -> None:
@@ -140,7 +137,7 @@ class Island(Kept):
         many, all_of_them = len(one["fields"]) - 1, WIDE * HIGH - 1
         new = [f"{each['sign']} **{clean(self.called(each))}**" + (f", <@{each['who']}>" if each["who"] else "") for each in list(one["fields"].values())[1:][-5:][::-1]]
         head = f"🗺️ **Our island**{'' if one['number'] == 1 else ', number ' + str(one['number'])}"
-        words = "The rest is white. Each of you may go one field a day, and give it its name." if not many else f"{many} of {all_of_them} fields have been seen." if many < all_of_them else "It is whole. Another one may show itself tomorrow."
+        words = "White is what nobody has seen yet. Each of you may go one field a day, and give it a name." if not many else f"{many} of {all_of_them} fields have been seen." if many < all_of_them else "It is whole. Another one may show itself tomorrow."
         return "\n".join([head, grid, words, *(["Found last:", *new] if new else [])])
 
     def book(self, place: int, clean: Any = str) -> str:

@@ -49,9 +49,6 @@ class January(Kept):
     def at(self, place: int) -> dict[str, Any]:
         return {"promises": {}, "words": {}, "votes": {}, "chosen": {}, **self.kept.get(str(place), {})}
 
-    def change(self, place: int, **new: Any) -> None:
-        self.write({**self.kept, str(place): {**self.at(place), **new}})
-
     def leave(self, who: int) -> None:
         """Promise, word and vote of one person, in every server. A word that was chosen carries no name, so it stays."""
         me = str(who)

@@ -8,9 +8,8 @@ import discord
 
 import crosses
 import gnome
-import guard
 import play
-from widgets import BLUE, GREY, NOBODY, OneText, buttons, for_friends, whisper
+from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
 
 class Hideout:
@@ -24,7 +23,7 @@ class Hideout:
         for cell, each in enumerate(view.children):
             each.row, each.disabled = cell // 3, cell in board
         turn = f"<@{one['who'][side]}>, take your time" if side < len(one["who"]) else "whoever presses first" if not one["moves"] else "anybody but the first one"
-        return f"**Petals and leaves.** Three in a row win. Each of you has three on the board, and with the fourth your oldest one falls off. There is no clock.\nNow {crosses.SIGNS[side]}: {turn}.", view
+        return f"**Noughts and crosses**, with petals and leaves. Three in a row win. Each of you has three on the board: your fourth takes away your oldest. Take your time, even days.\nNow {crosses.SIGNS[side]}: {turn}.", view
 
     @for_friends
     async def put_sign(self, interaction: discord.Interaction, which: str, cell: int) -> None:
@@ -66,17 +65,15 @@ class Hideout:
 
     @for_friends
     async def gnome_goes(self, interaction: discord.Interaction) -> None:
-        spot = str(((interaction.data or {}).get("values") or [""])[0])
+        spot = chosen(interaction)
         if spot not in {str(each) for each in range(len(gnome.SPOTS))}:
             return await whisper(interaction, "That is no place for a gnome.")
 
         async def put(sent: discord.Interaction, text: str) -> None:
             if not await self.anywhere.is_known(sent):
                 return
-            if play.HEAVY.search(text):
-                return await whisper(sent, play.HELD)
-            if guard.is_mean(text):
-                return await whisper(sent, guard.NOT_HERE)
+            if why := play.not_here(text):
+                return await whisper(sent, why)
             place = sent.guild_id or sent.channel_id
             if why := self.bot.gnome.hide(place, sent.user.id, int(spot), text, time.time()):
                 return await whisper(sent, why)
@@ -84,14 +81,14 @@ class Hideout:
             words, view = self.gnome_page(place)
             await sent.response.send_message(f"{words}\n{play.pick(gnome.HIDDEN)}"[:2000], view=view, allowed_mentions=NOBODY)
 
-        await interaction.response.send_modal(OneText("A note for whoever finds him", f"Everybody can read it then. {gnome.LONGEST} characters", put))
+        await interaction.response.send_modal(OneText("A note for whoever finds him", f"Everybody can read it then. {gnome.LONGEST} characters", put, may_be_blank=True))
 
     @for_friends
     async def look_for_gnome(self, interaction: discord.Interaction, which: str, spot: int) -> None:
         kept, place, who = self.bot.gnome, interaction.guild_id or interaction.channel_id, interaction.user
         kept.tidy(time.time())
         if str(kept.at(place)["round"]) != which:
-            return await whisper(interaction, "That was an earlier hunt. Say \"Sakura, where is the gnome?\"")
+            return await whisper(interaction, "That hunt is over. Say \"Sakura, where is the gnome?\"")
         found, why = kept.look(place, who.id, spot, datetime.now().date(), time.time())
         if why:
             return await whisper(interaction, why)

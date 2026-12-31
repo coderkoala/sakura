@@ -84,7 +84,7 @@ class Twenty(discord.ui.View):
     def show(self) -> str:
         marks = {"YES": "✅", "NO": "❌", "UNSURE": "🤷", "WON": "🎉"}
         lines = [f"{marks[said]} <@{who}>: {what}" for who, what, said in self.asked[-SHOWN:]]
-        head = f"🤔 **Twenty questions.** It was: **{self.thing}**." if self.over else f"🤔 **Twenty questions.** I am thinking of something. Ask what I can answer with yes or no: with the button, or \"Sakura, is it alive?\"\n{MOST - self.used()} left."
+        head = f"🤔 **Twenty questions.** It was: **{self.thing}**." if self.over else f"🤔 **Twenty questions.** I am thinking of something. Ask what I can answer with yes or no: with the button, or \"Sakura, is it alive?\"\nQuestions left: {MOST - self.used()}"
         return "\n".join([head, *lines, *([self.last] if self.last else [])])[:2000]
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -116,8 +116,6 @@ class Twenty(discord.ui.View):
         now = time.time()
         if self.over:
             return "Too late, it is over."
-        if not text.strip():
-            return "I heard nothing."
         if names(self.thing, text):
             return ""
         if OPEN.match(text):
@@ -126,7 +124,7 @@ class Twenty(discord.ui.View):
             return "The word itself is my secret. Ask about the thing."
         mine = self.lately.get(who, 0.0)
         if len(self.lately) > 1 and mine == max(self.lately.values()) and now - mine < OTHERS_FIRST:
-            return "In turn, please. The others are thinking too, I can hear it. 😌"
+            return "Let somebody else ask first. They are thinking, I can hear it. 😌"
         return ""
 
     async def answer(self, where: Any, who: Any, text: str) -> str:
@@ -143,6 +141,8 @@ class Twenty(discord.ui.View):
             key = " ".join(re.findall(r"\w+", text.lower()))
             if key not in self.kept:
                 found = await self.judge(text)
+                if self.over:  # they gave up while she was thinking
+                    return "Too late, it is over."
                 if not found:
                     self.last = ""
                     return "My head is empty for a moment. That one did not count, ask me again."
@@ -250,7 +250,7 @@ async def written(anywhere: Any, message: discord.Message, said: str) -> bool:
         if game is None and (game := new(anywhere, message)):
             await message.channel.send(game.show(), view=game, allowed_mentions=NOBODY)
         else:
-            await anywhere.bot.reply(message, f"I am thinking of something already, {MOST - game.used()} questions left. Ask me \"is it alive?\", or say \"I give up\"." if game else "One moment, somebody was faster.")
+            await anywhere.bot.reply(message, f"I am thinking of something already. Questions left: {MOST - game.used()}. Ask me \"Sakura, is it alive?\", or say \"Sakura, we give up\"." if game else "One moment, somebody was faster.")
         return True
     if game is not None and ENDS.fullmatch(said):
         game.end("You give up? I accept, graciously and at length.", message, None)
@@ -263,6 +263,6 @@ async def written(anywhere: Any, message: discord.Message, said: str) -> bool:
     if not words:
         async with message.channel.typing():
             words = await game.answer(message, message.author, said)
-        words = f"{words}\n-# {MOST - game.used()} left" if not game.over else game.show()
+        words = f"{words}\n-# Questions left: {MOST - game.used()}" if not game.over else game.show()
     await anywhere.bot.reply(message, words[:2000], allowed_mentions=NOBODY)
     return True

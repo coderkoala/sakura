@@ -10,7 +10,6 @@ import discord
 
 import box
 import garden
-import guard
 import play
 import post
 import year
@@ -96,29 +95,27 @@ class Newsroom:
         """One line for the next edition. The owner hears of it, and can strike it."""
         kept, place = self.bot.post, interaction.guild_id
         if place is None or not kept.at(place)["number"]:
-            return await whisper(interaction, "There is no paper here yet. Say: Sakura, the newspaper")
+            return await whisper(interaction, "There is no newspaper here yet. Say \"Sakura, the newspaper\"")
 
         async def put(sent: discord.Interaction, text: str) -> None:
             if not await self.anywhere.is_known(sent):
                 return
-            if not text.strip() or play.HEAVY.search(text):
-                return await whisper(sent, play.HELD if text.strip() else "An empty line. Bold, but no.")
-            if guard.is_mean(text):
-                return await whisper(sent, guard.NOT_HERE)
+            if why := play.not_here(text):
+                return await whisper(sent, why)
             if kept.out(sent.user.id):
-                return await whisper(sent, "You asked me to leave you out of the paper. Say \"Sakura, put me back in the newspaper\" first.")
+                return await whisper(sent, "You asked me to leave you out of the newspaper. Say \"Sakura, put me back in the newspaper\" first.")
             now = time.time()
             which, why = kept.hand_in(place, sent.user.id, sent.user.display_name, text, now)
             comes = int(max(kept.at(place)["at"] + post.WEEK, now if self.anywhere.is_owner(sent) else now + post.WAITS))
-            await whisper(sent, why or f"Taken! It can be printed from <t:{comes}:D> on, with your name, unless {self.bot.settings.owner_name} strikes it. ✍️")
+            await whisper(sent, why or f"Taken! It goes into the next edition after <t:{comes}:D>, with your name, unless {self.bot.settings.owner_name} strikes it. ✍️")
             if which and not self.anywhere.is_owner(sent):
                 line, clean = kept.at(place)["lines"][which], discord.utils.escape_markdown
                 try:
-                    await self.bot.to_owner(f"📰 A line for the Petal Post{f' in {clean(sent.guild.name)}' if getattr(sent.guild, 'name', '') else ''}, from {clean(line['name'])}: “{clean(line['text'])}”\nIt can be printed from <t:{comes}:f> on.", view=button("Strike it", "✂️", f"strike:{which}"), allowed_mentions=NOBODY)
+                    await self.bot.to_owner(f"📰 A line for the newspaper{f' in {clean(sent.guild.name)}' if getattr(sent.guild, 'name', '') else ''}, from {clean(line['name'])}: “{clean(line['text'])}”\nIt can be printed from <t:{comes}:f> on.", view=button("Strike it", "✂️", f"strike:{which}"), allowed_mentions=NOBODY)
                 except discord.HTTPException as exc:  # it is on the desk all the same
                     log.warning("The owner did not hear of a line for the paper: %s", exc)
 
-        await interaction.response.send_modal(OneText("A line for the Petal Post", f"Everybody here can read it, with your name. The first {post.LONGEST} characters", put))
+        await interaction.response.send_modal(OneText("A line for the newspaper", f"Everybody here can read it, with your name. The first {post.LONGEST} characters", put))
 
     @for_owner
     async def strike(self, interaction: discord.Interaction, which: str) -> None:

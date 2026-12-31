@@ -49,9 +49,6 @@ class Post(Kept):
     def at(self, place: int) -> dict[str, Any]:
         return {"number": 0, "at": 0, "day": "", "weather": "", "advert": "", "tree": {}, "before": {}, "lines": {}, "printed": {}, **self.kept.get(str(place), {})}
 
-    def change(self, place: int, **new: Any) -> None:
-        self.write({**self.kept, str(place): {**self.at(place), **new}})
-
     def out(self, who: int) -> bool:
         return str(who) in self.kept.get("out", {})
 
@@ -167,7 +164,7 @@ def of_the_week(now: datetime, tree: dict[str, Any], stage: str, before: dict[st
         found.append(("box", f"**Box opened.** In it was {find}."))
     found += [("title", f"**New at court: {name}, {title}.** The paper bows, as far as paper can.") for name, title in titles[:2]]
     if capsules:
-        found.append(("capsule", f"**{'A time capsule is' if len(capsules) == 1 else many(len(capsules), 'time capsule') + ' are'} in the ground.** Buried this week, {many(sum(capsules), 'letter')} so far. I know the contents and look extremely innocent."))
+        found.append(("capsule", f"**{'A time capsule is' if len(capsules) == 1 else many(len(capsules), 'time capsule') + ' are'} in the ground.** Buried this week, {many(sum(capsules), 'line')} so far. I know the contents and look extremely innocent."))
     if burned:
         found.append(("year", f"**{many(burned, 'thing')} stayed in the old year.** Burned, as agreed. I did not look."))
     if wishes:

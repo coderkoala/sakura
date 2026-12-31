@@ -46,7 +46,7 @@ brain = load("brain")
 knocks = load("knocks")
 reminders = load("reminders")
 january, feelings = load("january"), load("feelings")
-play = load("play")
+guard, play = load("guard"), load("play")
 year = load("year")
 box = load("box")
 nudges = load("nudges")
@@ -57,7 +57,7 @@ gnome, museum, crosses = load("gnome"), load("museum"), load("crosses")
 holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
-guard, hints, firsts = load("guard"), load("hints"), load("firsts")
+hints, firsts = load("hints"), load("firsts")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
@@ -1192,7 +1192,7 @@ class BotTests(Here):
     def test_a_new_friend_who_types_in_a_hurry(self):
         self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no library answers this"))
         for text, part in (("Sakura halp", "/duel"), ("Sakura start a duel", "/duel"), ("Sakura quiz me", "twenty questions"), ("sakura how do i play", "water the tree"), ("Sakura story", "/story"), ("sakura, stop", "Quiet"), ("Sakura who won", "/scores"),
-                           ("Sakura i give up", "somebody who likes you"), ("Sakura, hola, ¿cómo estás?", "¡Hola, name2"), ("Sakura, wie geht es dir?", "Hallo, name2"), ("Sakura नमस्ते", "नमस्ते, name2"), ("Sakura watre teh tree", "cherry tree"), ("Sakura twenty qestions", "20 left")):
+                           ("Sakura i give up", "somebody who likes you"), ("Sakura, hola, ¿cómo estás?", "¡Hola, name2"), ("Sakura, wie geht es dir?", "Hallo, name2"), ("Sakura नमस्ते", "नमस्ते, name2"), ("Sakura watre teh tree", "cherry tree"), ("Sakura twenty qestions", "Questions left: 20")):
             [said] = self.say(text, FRIEND, guild=SimpleNamespace(id=9))
             self.assertIn(part, said, text)
         self.assertIn(self.say("🌸🌸", FRIEND)[0], [each.format(owner="my person") for each in play.EMOJI])
@@ -1595,7 +1595,7 @@ class BotTests(Here):
         self.in_garden("my dog died")
         self.assertEqual(hinted("which animals are long?", OWNER), [], "somebody here is sad")
         self.bot.lately.sad.clear()
-        self.assertIn("to myself", self.in_garden("no more tips")[0])
+        self.assertIn("no more tips", self.in_garden("no more tips")[0])
         self.assertEqual(hinted("which animals are long?"), [])
         self.in_garden("tips please")
         self.assertEqual(len(hinted("which animals are long?")), 1)
@@ -2061,6 +2061,73 @@ class BotTests(Here):
         self.assertEqual((len(said), "Sakura, the island" in "".join(said), "first question" in said[-1]), (2, False, True))
         self.assertIn("the island", "".join(self.in_garden("why do people travel by sea?")))
 
+    def test_two_things_at_the_same_moment(self):
+        """She waits for the model, and meanwhile somebody does the same thing."""
+        now, twenty = time.time(), sys.modules["twenty"]
+
+        async def three_more(*_args):
+            for number in range(3):
+                self.bot.museum.hang(9, FRIEND, "Mina", f"excuse {number}", "A plate.", now)
+            return "A fine plate."
+
+        with mock.patch.object(self.bot, "ask_model", three_more):
+            self.assertEqual(self.in_garden("my excuse: the bus was a swan"), [museum.FULL])
+        self.assertEqual(len(self.bot.museum.pieces(9, now)), 3)
+
+        async def she_was_faster(*_args):
+            self.bot.friends.entitle(FRIEND, "Mina", "Admiral of Tea", "", "", 5, now)
+            return "", True
+
+        shown, call = self.called(FRIEND)
+        self.bot.saw((9, call.channel_id), f"{call.user.display_name} watered our cherry tree.", [call.user])
+        with mock.patch.object(self.bot.anywhere, "quick", she_was_faster):
+            asyncio.run(self.bot.anywhere.together.title(call, None, True, False))
+        self.assertIn("Admiral of Tea", shown[-1][0])
+        self.assertEqual(self.bot.friends.titles[str(FRIEND)]["title"], "Admiral of Tea")
+
+        self.in_garden("twenty questions")
+        game = self.bot.anywhere.twenty[5]
+
+        async def they_give_up(_wanted):
+            game.end("They gave up.", SimpleNamespace(channel=SimpleNamespace(id=5), guild=SimpleNamespace(id=9)), None)
+            return 200, json.dumps({"choices": [{"message": {"content": "x -> YES"}}]})
+
+        self.bot.post_to_model = they_give_up
+        self.assertIn("It was", self.in_garden("is it alive?")[0])
+        self.assertEqual((self.bot.day.thinking, game.asked), ({}, []), "it does not come back after a restart")
+        self.assertIsNone(twenty.running(self.bot.anywhere, 5))
+
+    def test_a_form_with_only_spaces(self):
+        """Without an answer Discord says that something went wrong."""
+        form, went = sys.modules["widgets"].OneText("A wish", "Anything", mock.AsyncMock()), []
+        for text, blank, then in (("  \n", False, 0), ("  ", True, 1), ("tea", False, 1)):
+            form.text, form.may_be_blank, form.then = SimpleNamespace(value=text), blank, mock.AsyncMock()
+            call = SimpleNamespace(response=SimpleNamespace(send_message=mock.AsyncMock()))
+            asyncio.run(form.on_submit(call))
+            went.append((form.then.await_count, call.response.send_message.await_count))
+            self.assertEqual(went[-1], (then, 1 - then), text)
+
+    def test_forget_me_forgets_wishes_letters_answers_and_names(self):
+        now = datetime(2027, 1, 2, 12)
+        self.january(now)
+        at = now.timestamp()
+        capsule_ = self.bot.capsules.bury(at + 86400, at, 5, "Hopes")
+        self.bot.questions.switch(5, "18:00", now)
+        self.bot.questions.went(5, 0, 77, now)
+        for who, name in ((FRIEND, "Mina"), (OWNER, "Kai")):
+            self.bot.years.wish(9, now, who, name, f"tea for {name}")
+            self.bot.capsules.put(capsule_["id"], who, name, f"rain, says {name}")
+            self.bot.questions.answer(5, 77, who, name, f"soup, says {name}")
+            self.bot.stories.add(5, who, name, f"A line of number {who % 10}.")
+        self.assertIn("What stays", self.in_garden("forget me")[0])
+        for name in ("year", "capsules", "questions", "stories"):
+            text = (self.folder / f"{name}.json").read_text()
+            self.assertEqual((str(FRIEND) in text, "Mina" in text, "Kai" in text), (False, False, True), name)
+            self.assertFalse(brain.BROKEN)
+        again = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
+        self.assertEqual([each["name"] for each in again.stories.at(5)], ["somebody", "Kai"], "the line stays, and the file is still good")
+        self.assertEqual((len(again.capsules.kept[capsule_["id"]]["letters"]), brain.BROKEN), (1, []))
+
     def test_the_firsts_of_the_year(self):
         self.noticing()
         self.bot.allowlist.approve(OTHER)
@@ -2115,7 +2182,7 @@ class BotTests(Here):
         self.assertEqual(aloud.await_args.args[1], f"*Tom* made soup for all of us\nFrom name{FRIEND % 10}.")
         self.assertIn("made soup", self.in_garden("such a grey day")[0])
         self.in_garden("a good moment: the sun came out", OWNER)
-        self.assertIn("only do who put it in", self.in_garden("take that out of the jar")[0])
+        self.assertIn("Only the one who put it in", self.in_garden("take that out of the jar")[0])
         self.assertIn("It is out", self.in_garden("take that out of the jar", OWNER)[0])
         self.assertIn("Which one", self.in_garden("take that out of the jar", OWNER)[0])
         for text in ("we danced", "we sang"):
@@ -2468,7 +2535,7 @@ class BotTests(Here):
         _said, _page, [yes, _no] = self.pressed("year:promise", text="call grandma")
         self.assertIn("restarted", self.pressed(yes, OTHER)[1] if self.bot.allowlist.approve(OTHER) is None else "restarted")
         _said, _page, [yes, _no] = self.pressed("year:promise", text="call grandma")
-        self.assertIn("I ask once", self.pressed(yes)[1])
+        self.assertIn("I ask you once", self.pressed(yes)[1])
         self.assertEqual(len(self.say("Sakura, what is tea?", FRIEND, guild=guild)), 1, "not before a week is over")
         self.january(first + timedelta(days=8))
         self.assertEqual(len(self.say("what is tea?", FRIEND, guild=guild)), 0, "she was not called")
@@ -2594,7 +2661,7 @@ class BotTests(Here):
         self.assertNotIn("Mi", self.newspaper().replace("Mild", ""))
         self.assertIn("Welcome back", self.newspaper("Sakura, put me back in the newspaper", FRIEND))
         self.assertIn("Mina", self.newspaper())
-        self.assertIn("only appears in a server", self.say("the newspaper", FRIEND)[0])
+        self.assertIn("belongs to a server", self.say("the newspaper", FRIEND)[0])
 
     def test_a_line_for_the_newspaper(self):
         bot, together = self.bot, self.bot.anywhere.together
@@ -2657,20 +2724,20 @@ class BotTests(Here):
         self.assertEqual(self.say("Sakura, twenty questions", OTHER, guild=guild), [])
         with mock.patch.object(twenty.random, "choice", lambda each: "teapot" if "teapot" in each else list(each)[0]):
             [page] = self.say("Sakura, let's play twenty questions!", FRIEND, guild=guild)
-        self.assertIn("20 left", page)
+        self.assertIn("Questions left: 20", page)
         self.assertNotIn("teapot", page)
         game = anywhere.twenty[5]
         self.assertIn("already", self.say("Sakura, twenty questions", guild=guild)[0])
-        self.assertIn("19 left", self.say("Sakura, is it alive?", FRIEND, guild=guild)[0])
+        self.assertIn("Questions left: 19", self.say("Sakura, is it alive?", FRIEND, guild=guild)[0])
         self.assertIn("asked already", self.say("Sakura, IS IT ALIVE", OWNER, guild=guild)[0])
         self.assertEqual(len(judged), 1)
         self.assertIn("yes or no", self.say("Sakura, what colour is it?", FRIEND, guild=guild)[0])
         self.assertIn("my secret", game.refuses(FRIEND, "does it start with t?"))
         self.model = 200, json.dumps({"choices": [{"message": {"content": "teapot! it depends -> UNSURE"}}]})
         [said] = self.say("Sakura, is it red?", OWNER, guild=guild)
-        self.assertIn("19 left", said, "what she does not know costs nothing")
+        self.assertIn("Questions left: 19", said, "what she does not know costs nothing")
         self.assertNotIn("teapot", said + game.show())
-        self.assertIn("In turn", self.say("Sakura, is it blue?", OWNER, guild=guild)[0])
+        self.assertIn("somebody else ask first", self.say("Sakura, is it blue?", OWNER, guild=guild)[0])
         self.model = 500, "x"
         self.assertIn("did not count", self.say("Sakura, is it big?", FRIEND, guild=guild)[0])
         shown, call = self.called(OTHER)
@@ -2770,7 +2837,7 @@ class BotTests(Here):
         self.assertIn("open already", self.press_and_write("box:try", right)[0][0])
         self.assertIn("Found under it: ", self.say("Sakura, show the tree", FRIEND, guild=guild)[0])
         self.assertIn("opened the box", self.bot.recap(70))
-        self.bot.boxes.keep(9, signs=signs, known={str(OWNER): [0], "77": [1]})
+        self.bot.boxes.change(9, signs=signs, known={str(OWNER): [0], "77": [1]})
         self.press_and_write("box:try", right)
         self.assertEqual(self.bot.friends.counts["box"][str(FRIEND)], 2, "who opens it is named, without having looked")
 
@@ -3014,7 +3081,7 @@ class BotTests(Here):
         self.assertIn("default", edits[-1])
         self.assertIn("Called off", self.fight(mina, [], leave=True)[1][-1])
         self.assertEqual((len(self.asked), self.bot.friends.best("duel")), (1, [(OWNER, 1)]))
-        for second, words in ((SimpleNamespace(id=OTHER), "not on my list"), (SimpleNamespace(id=OWNER), "yourself")):
+        for second, words in ((SimpleNamespace(id=OTHER), "not play with them yet"), (SimpleNamespace(id=OWNER), "yourself")):
             shown, _edits, _hidden = self.fight(second, [])
             self.assertIn(words, shown[0][0])
             self.assertTrue(shown[0][1]["ephemeral"])
@@ -3274,7 +3341,7 @@ class BotTests(Here):
             for who in (FRIEND, OWNER, FRIEND):
                 lid = press(who)[1]["content"]
                 self.assertNotIn("I am", lid)
-            self.assertIn("Letters: 2", lid)
+            self.assertIn("In it: 2 lines", lid)
             asyncio.run(together.open(now + 29 * 86400))
             place.send.assert_not_awaited()
             self.bot.allowlist.revoke(FRIEND)
@@ -3302,7 +3369,7 @@ class BotTests(Here):
         self.assertIn("Rise as **Cardiologist of the Deep**.\nFor the record: Mina asked me", ask(FRIEND, None, False, False)[0])
         self.assertNotIn("asked me", ask(FRIEND, None, False, False, channel=71)[0])
         self.assertIn("One title a week", ask(FRIEND, None, True, False)[0])
-        self.assertIn("Only your own", ask(FRIEND, SimpleNamespace(id=OWNER, display_name="Kai"), False, True)[0])
+        self.assertIn("only give back your own", ask(FRIEND, SimpleNamespace(id=OWNER, display_name="Kai"), False, True)[0])
         self.knows("Tea is a drink.")
         self.says = "Tea."
         with mock.patch.object(play.random, "random", lambda: 0.0):
@@ -3661,7 +3728,7 @@ class BotTests(Here):
 
     def test_the_museum_of_excuses(self):
         guild, now = SimpleNamespace(id=9), time.time()
-        self.assertIn("in a server", self.say("my excuse: the bus was a swan", FRIEND)[0])
+        self.assertIn("belongs to a server", self.say("my excuse: the bus was a swan", FRIEND)[0])
         self.assertIn("empty walls", self.say("Sakura, the excuse museum", FRIEND, guild=guild)[0])
         self.bot.ask_model = mock.AsyncMock(return_value="A brave work, and badly parked.")
         said = self.say("Sakura, my excuse: the bus was a *swan*", FRIEND, guild=guild)[0]
@@ -3693,7 +3760,7 @@ class BotTests(Here):
 
     def test_the_gnome_on_discord(self):
         guild = SimpleNamespace(id=9)
-        self.assertIn("only plays in a server", self.say("where is the gnome?", FRIEND)[0])
+        self.assertIn("lives in a server", self.say("where is the gnome?", FRIEND)[0])
         self.assertIn("stands beside our tree", self.say("Sakura, where is the gnome?", FRIEND, guild=guild)[0])
         self.assertIn("stands beside our tree", self.say("Sakura, wheres teh gnome", FRIEND, guild=guild)[0])
         self.assertNotIn("gnome:show", str(self.bot.can(9).to_components()))
@@ -3707,7 +3774,7 @@ class BotTests(Here):
         self.assertIn("gnome:show", str(self.bot.can(9).to_components()))
         self.assertIn("Act natural", self.pressed("gnome:1:0")[0])
         self.assertIn("**4 steps** away", self.pressed("gnome:1:8", who=OWNER)[1])
-        self.assertIn("earlier hunt", self.pressed("gnome:7:0", who=OWNER)[0])
+        self.assertIn("hunt is over", self.pressed("gnome:7:0", who=OWNER)[0])
         self.bot.gnome.change(9, looked={})
         said, page, _names = self.pressed("gnome:1:0", who=OWNER)
         self.assertIn("This hunt is over", page)
@@ -3717,7 +3784,7 @@ class BotTests(Here):
         self.assertEqual(self.bot.friends.best("gnome"), [(OWNER, 1)])
         self.assertIn("finds the gnome", str(post.from_notes([(what, people) for _at, _where, what, people, _more in self.bot.day.seen], lambda _: True)))
         self.knows("Tea is a drink.")
-        self.assertIn("Somebody has found Bertil", self.say("Sakura, what is tea?", FRIEND, guild=guild)[-1])
+        self.assertIn("Somebody has found the gnome", self.say("Sakura, what is tea?", FRIEND, guild=guild)[-1])
         self.assertNotIn("Bertil", str(self.say("Sakura, what is tea?", FRIEND, guild=guild)), "once")
         self.assertIn("Admiral of the Teapot", self.say("Sakura who found the gnome?", FRIEND, guild=guild)[0])
         self.bot.library.look = lambda _: self.fail("no encyclopedia for this gnome")
@@ -3753,7 +3820,7 @@ class BotTests(Here):
         bot.trees.kept["9"] = {**bot.trees.at(9), "water": garden.FULL, "since": day, "by": {str(FRIEND): 1}}
         bot.trees.call(9, "Bholu")
         bot.trees.kept["8"] = {**bot.trees.at(8), "water": 1}
-        bot.boxes.keep(9, signs=list(box.SIGNS)[:4], known={str(FRIEND): [0], str(OWNER): [1]})
+        bot.boxes.change(9, signs=list(box.SIGNS)[:4], known={str(FRIEND): [0], str(OWNER): [1]})
         bot.stories.add(70, FRIEND, "Mina", "Once upon a time")
         cover = bot.stories.finish(71, "The end.")
         bot.capsules.bury(now + 9999, now, 70, "x")

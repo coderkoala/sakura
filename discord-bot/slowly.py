@@ -16,7 +16,7 @@ import jar
 import museum
 import play
 import voice
-from widgets import BLUE, GREY, NOBODY, OneText, buttons, for_friends, whisper
+from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
 log = logging.getLogger("bot")
 
@@ -35,12 +35,12 @@ class Slowly:
         if grey and not (place and self.jar.moments(place, now)):
             return False  # then it is about the weather
         if not place:
-            await self.reply(message, "The jar stands in a server, where others can put something in. Say it to me there. 🫙")
+            await self.reply(message, "The jar belongs to a server, where others can put something in, too. Say it to me there. 🫙")
         elif new:
             await self.reply(message, self.into_the_jar(place, who, new["text"], now), allowed_mentions=NOBODY)
         elif out:
             gone = self.jar.out(place, who.id, who.display_name, self.settings.owner)
-            await self.reply(message, "🫙 It is out, and I have forgotten it already." if gone else "That may only do who put it in, or somebody who is named in it. 🌸" if gone is False else "Which one? Say it right after I read it out, or after you put it in.")
+            await self.reply(message, "🫙 It is out, and I have forgotten it already." if gone else "Only the one who put it in can do that, or somebody who is named in it. 🌸" if gone is False else "Which one? Say it right after I read it out, or after you put it in.")
         elif one := self.jar.take(place, now):
             clean = discord.utils.escape_markdown
             await self.reply(message, f"{play.pick(jar.ON_GREY if grey else jar.READS)}\n> {clean(one['text'])}\n**{clean(one['name'])}**, <t:{int(one['at'])}:D>", allowed_mentions=NOBODY)
@@ -74,7 +74,7 @@ class Slowly:
             gone = self.island.unname(place, name["name"], who.id, who.display_name, self.settings.owner) if place else None
             if gone is None:
                 return False  # it is about something else
-            await self.reply(message, "Gone from the map. The land stays, and does not mind. 🗺️" if gone else "That may only do who gave the name, or somebody who is meant by it. 🌸")
+            await self.reply(message, "Gone from the map. The land stays, and does not mind. 🗺️" if gone else "Only the one who gave the name can do that, or somebody who is meant by it. 🌸")
         elif not place:
             await self.reply(message, "The island belongs to a server, where you discover it together. Ask me there. 🗺️")
         else:
@@ -133,7 +133,7 @@ class Paths:
     async def arrives(self, interaction: discord.Interaction) -> None:
         """They see what is there, and give it a name."""
         kept, place = self.bot.island, interaction.guild_id or interaction.channel_id
-        field = str(((interaction.data or {}).get("values") or [""])[0])
+        field = chosen(interaction)
         if why := kept.may_go(place, interaction.user.id, datetime.now().date()) or ("" if field in kept.white(place) else island.TAKEN):
             return await whisper(interaction, why)
         what, odd = island.FOUND[kept.sign(place, field)]

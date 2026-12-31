@@ -1,6 +1,7 @@
 """Games and small things for a chat: dice, a quiz, counted kisses, and what the owner taught her about friends."""
 
 import difflib
+import functools
 import random
 import re
 import time
@@ -9,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import guard
 from brain import BROKEN, json_in, read_games, write_json
 from feelings import WHOSE
 
@@ -39,17 +41,17 @@ HELP_FRIENDS = """Say my name, and then: 🌸
 • **Ask:** "why do cats purr?" I look it up, and tell you where it stands.
 • **Talk:** "bear or shark?", "I had a long day"
 • **Play:** "water the tree", or `/duel` with a friend. "What games are there?" shows them all.
--# `/title`, `/scores`, `/roll`, `/ask8` and `/countdown` are for you, too. The other commands only listen to {owner}"""
+-# `/title`, `/scores`, `/roll`, `/ask8`, `/countdown` and `/quiz game:petals` are for you, too. Most other commands only listen to {owner}"""
 GAMES_THERE = """**What we can play:** 🌸
 • **Right now:** "twenty questions": I think of a thing, you find out what. `/story`: one line each
-• **Two of you:** `/duel @friend`: one silly line each, I judge. "Noughts and crosses"
+• **Two of you:** `/duel @friend`: one silly line each, I judge. "Noughts and crosses": take days for a move, if you like
 • **A minute a day:** "water the tree", "the island", "where is the gnome?"
 • **When it fits:** "my excuse: …" for our museum, "for the jar: …" for good moments, "what are we celebrating today?", "the firsts of the year"
 -# Say my name first, in a server: most of it is made for several people"""
-WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you what for.",)
+WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
 BORED = ("Bored? Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Then ask me something that nobody has asked today: \"would a penguin make a good butler?\"", "Bored is only curious without a question. Try \"Sakura, why do cats purr?\", or challenge somebody: `/duel @friend`. ⚔️")
-PRIVACY = """Honestly: what we say is only in my memory until I am restarted. In a server I note for a day that you asked me something, and how it began. What you give to my games, and what you like, I keep longer. Who brought the first laugh or the first good night of the year, I keep until it ends. All of it lies on {owner}'s computer, and {owner} can read it.
-Discord sees every message, too, and so does everybody in this channel. The words of a question may go to a search engine, without your name. "Sakura, forget me" deletes what you gave to my games and what you like. 🌸"""
+PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.
+Discord sees every message, and so does everybody in this channel. The words of a question may go to a search engine, without your name. "Sakura, forget me" deletes what you gave to my games and what you like. Scores stay, and lines in our stories, without your name. 🌸"""
 RUDE = ("Ouch. That one flew past me and hit the tree. 🌳 Was my answer bad? Say it in other words, and I try again.", "I have thorns as well, but I keep them for Mondays. 🌸 What did you need?", "Noted in pencil, so that it can be rubbed out. Shall we begin again? 🌸")
 MESSENGER = ("I carry no messages: I would add petals, and nobody would understand a word. Write to {owner} yourself. 🌸",)
 KEEPS_NOTHING = ("Reminders and notes I only keep for {owner}. But tell me what you like, \"Sakura, I like …\", and that I remember. 🌸",)
@@ -117,6 +119,12 @@ FEELS = re.compile(r"\b(?:heart|friend\w*|boyfriend|girlfriend|life|marriage|rel
 _THERE = "the our water tree gnome show cherry help twenty questions question duel story games game play start happy new year what can you do sakura hello thanks with please let's a me us we to in of and is it".split()
 
 
+def not_here(text: str) -> str:
+    """What she says instead of showing a line to everybody, or nothing when the line is all right."""
+    return HELD if HEAVY.search(text) else guard.NOT_HERE if guard.is_mean(text) else ""
+
+
+@functools.lru_cache(8)  # one message is asked about twenty times
 def meant(text: str) -> str:
     """ "watre teh tree" as it was meant. Only for short ones, and the caller uses it only when it is then something that she knows."""
     words = text.lower().split()

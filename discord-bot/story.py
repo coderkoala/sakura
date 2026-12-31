@@ -8,6 +8,7 @@ from typing import Any
 from brain import Kept
 
 MOST_LINES = 40
+NOBODY = 1  # the number of somebody who wants to be forgotten; her own lines have 0
 TWIST_AFTER = 2  # lines of people since her last one
 OPENINGS = ("The lighthouse had been dark for eleven years when somebody ordered a pizza to it.", "On the morning the moon did not go down, the baker opened as usual.", "The parcel was addressed to the cat.",
             "Nobody had told the dragon that the kingdom was sold.", "The last train of the night had one passenger too many.", "It began with a teapot that refused to be put down.")
@@ -47,6 +48,12 @@ class Stories(Kept):
         lines = [*self.at(channel), {"who": who, "name": name[:40], "text": " ".join(text.split())[: 300 if who else 600]}]
         self.keep(channel, lines)
         return lines
+
+    def leave(self, who: int) -> None:
+        """The lines stay, or the others would lose their story. Whose they were is forgotten."""
+        new = {channel: [{**each, "who": NOBODY, "name": "somebody"} if each.get("who") == who else each for each in lines] for channel, lines in self.kept.items()}
+        if new != self.kept:
+            self.write(new)
 
     def finish(self, channel: int, text: str) -> str:
         """The story is over. Its text stays a while, for a picture: under this number."""

@@ -189,6 +189,10 @@ class Kept:
         write_json(self.path, new)
         self.kept = new
 
+    def change(self, place: Any, **new: Any) -> None:
+        """For files with an `at`, which says what is known of a server."""
+        self.write({**self.kept, str(place): {**self.at(place), **new}})  # type: ignore[attr-defined]
+
 
 def json_in(text: str) -> Any:
     """What stands between the first and the last brace of a model's answer. A ValueError when that is nothing."""

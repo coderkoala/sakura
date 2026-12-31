@@ -7,7 +7,6 @@ from typing import Any
 
 import discord
 
-
 NOBODY = discord.AllowedMentions.none()
 BLUE, GREEN, GREY = discord.ButtonStyle.primary, discord.ButtonStyle.success, discord.ButtonStyle.secondary
 BOOT = secrets.token_hex(4)  # this run of the program: a form that was opened before a restart is known by it
@@ -22,12 +21,15 @@ class OneText(discord.ui.Modal):
 
     text = discord.ui.TextInput(label="Your line", style=discord.TextStyle.paragraph, max_length=300)
 
-    def __init__(self, title: str, hint: str, then: Any):
+    def __init__(self, title: str, hint: str, then: Any, may_be_blank: bool = False):
         super().__init__(title=title[:45], custom_id=f"one:{BOOT}:{secrets.token_hex(4)}")
-        self.text.placeholder, self.then = hint[:100], then
+        self.text.placeholder, self.then, self.may_be_blank = hint[:100], then, may_be_blank
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        await self.then(interaction, self.text.value)
+        if self.text.value.strip() or self.may_be_blank:
+            await self.then(interaction, self.text.value)
+        else:  # only spaces
+            await whisper(interaction, "An empty line. Bold, but no. 🌸")
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         await interaction.client.anywhere.failed(interaction, error)
@@ -98,6 +100,11 @@ for_owner, for_friends = _let_in("only_owner"), _let_in("is_known")  # above a m
 async def whisper(interaction: discord.Interaction, text: str, **more: Any) -> None:
     """Said to the one who pressed or asked, and nobody else sees it."""
     await interaction.response.send_message(text, ephemeral=True, allowed_mentions=NOBODY, **more)
+
+
+def chosen(interaction: discord.Interaction) -> str:
+    """What was picked from a list."""
+    return str(((interaction.data or {}).get("values") or [""])[0])
 
 
 def named(custom_id: str) -> tuple[str, str]:
