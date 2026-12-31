@@ -125,6 +125,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.fires: dict[int, Any] = {}  # channel -> the fire where people sit down
         self.back: dict[int, float] = {}  # friends who came back after a week, and when
         self.tree_seen: dict[int, float] = Few()  # when the whole tree was last shown in a channel
+        self.breakfast: dict[tuple[int, int], dict[int, tuple[str, str]]] = Few()  # server and year -> who sits at the table on the first morning, and what they eat
         self.canvas = canvas.Canvas(folder / "canvas.json")
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
@@ -253,7 +254,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             if message.author.id != self.settings.owner and await self.is_for_me(message):
                 self.comes_in(message.author.id)  # before the answer: "forget me" deletes that as well
             await self.hear(message)
-            if self.rush.is_slowed(message.author.id):
+            if self.rush.is_slowed(message.author.id) or self.lately.is_held(message.author.id, time.time()):
                 return
             games = self.anywhere.together
             await games.there_you_are(message) or await games.ask_kindly(message) or await self.postcard(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
@@ -279,7 +280,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
 
     async def hear(self, message: discord.Message, again: bool = False) -> None:
         """What is meant for her, by somebody she knows. `again`: they have edited it while it waited."""
-        if await self.anywhere.together.replied(message):
+        if not self.lately.is_held(message.author.id, time.time()) and await self.anywhere.together.replied(message):
             return
         if message.author.id == self.settings.owner:
             if await self.decided(message) or await self.command(message) or await self.gesture(message):
@@ -291,16 +292,16 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             if FINISHED.fullmatch(self.without_me(message.content)) and (one := self.pings.seen()):
                 await self.reply(message, self.praise(one, message.guild is None))
                 return
-            if await self.remind(message):
+            if await self.remind(message) or not self.has_all_of_her(message) and await self.stays(message):  # the assistant has words of its own for it
                 return
-        elif not await self.is_for_me(message):
+        elif not await self.is_for_me(message) or await self.stays(message):
             return
-        elif not again and self.rush.too_fast(message.author.id, time.monotonic()) and not play.HEAVY.search(message.content):
+        elif not again and self.rush.too_fast(message.author.id, time.monotonic()) and not self.lately.is_held(message.author.id, time.time()):
             if self.rush.tell(message.author.id, "fast"):
                 await self.reply(message, play.pick(crowd.SLOWER).format(who=guard.name(message.author.display_name)))
             return
         elif self.focus is not None:
-            await self.reply(message, play.held(message.content) if play.HEAVY.search(message.content) else self.door())
+            await self.reply(message, self.door())
             return
         if message.author.id != self.settings.owner and self.knocks.welcome(message.author.id):
             await self.reply(message, self.welcome(message.author))
@@ -347,7 +348,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     def is_no_time_for_games(self, message: discord.Message, said: str) -> bool:
         """Somebody here is sad, or this is serious, unkind or private."""
         now, here = time.time(), message.channel.id
-        if any(channel == here and self.lately.is_sad(channel, who, now) for channel, who in self.lately.sad) or feelings.is_serious(said) or hints.SERIOUS.search(said) or play.HEAVY.search(said) or play.TOUCHY.search(said) or guard.is_mean(said):
+        if self.lately.is_held(message.author.id, now) or any(channel == here and self.lately.is_sad(channel, who, now) for channel, who in self.lately.sad) or feelings.is_serious(said) or hints.SERIOUS.search(said) or play.HEAVY.search(said) or play.TOUCHY.search(said) or guard.is_mean(said):
             return True
         return message.author.id == self.settings.owner and bool(PRIVATE.search(said))
 
@@ -381,6 +382,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_poem,  # "a poem for two", "read our poem"
             self.about_today,  # "what are we celebrating today?"
             self.about_the_slips,  # "my slip", on New Year's Day
+            self.about_the_breakfast,  # "good morning", on New Year's Day
             self.about_the_year,  # "happy new year"
             self.about_the_paper,  # "the newspaper", "forget me"
             self.about_the_year_ahead,  # "the word of the year", "a small promise"
@@ -534,7 +536,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
 
     def saw_talk(self, where: tuple[Any, Any], who: Any, question: str, answer: str) -> None:
         """What somebody said to her, and truthfully what came of it."""
-        if play.HEAVY.search(question):
+        if play.HEAVY.search(question) or self.lately.is_held(who.id, time.time()):
             return  # nobody finds this in a diary or in a title
         name, asked = who.display_name, " ".join(question.split())
         asked = f"“{asked[:120]}{'…' if len(asked) > 120 else ''}”"
@@ -740,6 +742,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     def leave_games(self, who: int, pings: bool = True) -> None:
         """What somebody put into the games goes, in every server, and what she would remind them of."""
         self.back.pop(who, None)
+        for table in self.breakfast.values():
+            table.pop(who, None)
         if pings and who != self.settings.owner:
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():

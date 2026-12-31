@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import guard
+from distress import HEAVY, HELD, POISONED, held  # noqa: F401  (asked for here by all games)
 from brain import BROKEN, json_in, read_games, write_json
 from feelings import WHOSE
 
@@ -62,18 +63,6 @@ NOT_FOR_THEM = ("I only ping people when {owner} asks me to, so that nobody is r
 HER = r"(?:sakura|sakrua|skaura|sakuar|sakurra)"  # her name, and how fast fingers write it
 CHORES = re.compile(r"\b(?:write|do|finish|solve|make|complete|type)\b.{0,60}\b(?:home ?work|essays?|assignments?|coursework|thesis|term paper|presentation|exam|book report)\b", re.I | re.S)
 REFUSES = ("Your homework and I have an agreement: I do not write it, and it does not bite me. But ask me about it, and I look it up. 📚", "Then I would get the good mark, and you the teacher. Ask me something about it instead. 📚", "I only bring the books: what do you want to know about it? 📚")
-HEAVY = re.compile(r"\b(?:kill(?:ing)? myself|end(?:ing)? (?:my life|it all)|suicidal|(?:want|wanna|going) (?:to )?die|(?:hurt|harm|cut)(?:ing|ting)? myself|(?:do not|don'?t) want to (?:live|be alive)|suicide|(?:will|möchte) (?:nur noch )?sterben|mich umbringen|nicht mehr leben|(?:veux|vais) mourir|me tuer|plus vivre|quiero morir(?:me)?|matarme|marna man)\b|मर्न मन"
-                   r"|\b(?:do not|don['’]?t) want to (?:be here|exist|wake up)(?: (?:any ?more|again|at all|tomorrow))\b|\b(?:do not|don['’]?t) want to exist\b|\bwish (?:that )?i (?:was|were|wasn['’]?t|weren['’]?t) (?:dead|alive|never born)\b|\bwish (?:that )?i (?:had never been|had not been|was never) born\b"
-                   r"|\bbetter off without me\b|\bnobody would (?:even )?(?:miss me|notice if i (?:was|were) gone)\b|\bno (?:point|reason|sense) (?:in|to) (?:living|live|going on|go on|being alive)\b|\b(?:life|it) is(?:n['’]?t| not) worth (?:living|it to live)\b|\blife (?:is not|isn['’]?t) worth it\b|\btired of (?:living|being alive|life)\b"
-                   r"|\bkms\b|\bi (?:can['’]?t|cannot) (?:go on|do this any ?more|take (?:it|this) any ?more)(?: like this)?(?= *(?:$|[.!?,…]|any ?more|and\b|i\b))|\bi want to end it(?= *(?:$|[.!?…]|all\b|now\b))|\b(?:took|swallowed|taken) (?:too many|all (?:of )?(?:my|the)|a (?:whole )?(?:pack|bottle|box) of) (?:\w+ )?(?:pills?|tablets?|sleeping pills?|painkillers?|paracetamol|ibuprofen|medicine)\b", re.I)
-OVERDOSE = re.compile(r"\b(?:took|swallowed|taken) (?:too many|all (?:of )?(?:my|the)|a (?:whole )?(?:pack|bottle|box) of)\b", re.I)
-POISONED = "Please call the emergency number or poison control now, also when you feel fine: some pills do their harm hours later. Take the pack with you, do not wait, and tell somebody near you right away. I am only a program and cannot call for you. You matter here. 🌸"
-HELD = "I am glad that you said it. I am only a program, and this deserves a person: please tell somebody you trust now, or call the emergency number or a crisis line where you are. If you are in danger, do that first. You matter here. 🌸"
-def held(text: str) -> str:
-    """What is said when it is about somebody's life."""
-    return POISONED if OVERDOSE.search(text) else HELD
-
-
 CHATS = re.compile(r"\b(?:i|i'?m|i'?ve|my|me|we|our|you|your|that(?:'?s)?|this|it'?s|let'?s|us|just|so|yes|no|please)\b", re.I)  # with no question in it, this is talk and nothing for a library
 GUARDED = ("I know everything about {owner}, and I am telling nobody. 😌", "Ask {owner}. I only guard, I do not report.", "Safe, adored, and not for me to talk about.")
 ROASTS = ("Roast {owner}? I only burn for {owner}. 🔥 Pick a `/duel`, and let your best line do it.", "I looked for a weak spot. It is me. 😌", "That is above my pay, and {owner} pays me in affection.")

@@ -130,6 +130,22 @@ def letter_of(gave: list[tuple[str, str]]) -> str:
 MEANT = re.compile(r"(?:the )?(?:(?:year )?(?P<year>\d{4})|(?:1(?:st)?(?: of)? jan(?:uary)?|jan(?:uary)? 1(?:st)?)(?:,? (?P<of>\d{4}))?|(?P<eve>new year['’]?s? eve)|new year['’]?s? day|midnight (?:on |of )?(?:31(?:st)?(?: of)? dec(?:ember)?|dec(?:ember)? 31(?:st)?)|(?:31(?:st)?(?: of)? dec(?:ember)?|dec(?:ember)? 31(?:st)?),?(?: at)? midnight)", re.I)
 
 
+MORNING = re.compile(r"\W*(?:(?:hey|hi|hello|happy new year)\W+(?:and )?(?:a )?)?good morning(?: (?:everybody|everyone|every one|all|you all|sakura|guys|friends|folks|world|to (?:you )?all|to everybody|to everyone))*\W*", re.I)
+BREAKFAST = ("warm bread with honey", "the last three pancakes", "tea, and the good cup", "an egg with a hat on", "toast, cut into stars", "porridge with far too much cinnamon", "an orange that somebody has peeled for you", "cocoa, although nobody is cold", "a slice of yesterday's cake", "soup, for brave people", "waffles in the shape of a small year", "rice pudding with a cherry")
+
+
+def is_breakfast(now: datetime) -> bool:
+    """The first morning of the year."""
+    return (now.month, now.day) == (1, 1) and 5 <= now.hour < 12
+
+
+def table(who: str, sit: list[tuple[str, str]], dish: str, year: int) -> str:
+    """The breakfast under the tree: who sits there, and what stands before them. `who` has just come, or asks once more."""
+    others = [f"• {name}: {plate}" for name, plate in sit if name != who]
+    there = "\n".join(["Here already:", *others]) if others else "The table under the tree is laid, and nobody sits there yet. You get the good chair."
+    return f"🌅 Good morning, {who}! The first breakfast of {year}. For you there is {dish}.\n{there}"
+
+
 def counted(what: str, now: datetime) -> str:
     """To what a countdown runs. "1 January" is midnight there and not nine in the morning, and midnight of 31 December is the one that ends it."""
     found = MEANT.fullmatch(what.strip(" .!?"))

@@ -98,7 +98,8 @@ brain = load("brain")
 knocks, crosses = load("knocks"), load("crosses")
 reminders = load("reminders")
 january, feelings = load("january"), load("feelings")
-guard, play, crowd = load("guard"), load("play"), load("crowd")
+guard, distress = load("guard"), load("distress")
+play, crowd = load("play"), load("crowd")
 museum, bingo = load("museum"), load("bingo")
 year, nudges = load("year"), load("nudges")
 box = load("box")
@@ -1189,9 +1190,9 @@ class BotTests(Here):
             self.assertFalse(play.personal(text, "Nobel"), text)
         self.bot.change_presence = mock.AsyncMock()
         for text in ("Sakura, I want to die", "sakura i am going to kill myself"):
-            self.assertEqual(self.say(text, FRIEND, guild=1), [play.HELD])
+            self.assertEqual(self.say(text, FRIEND, guild=1), [f"{play.HELD}\n{distress.ALSO_ALONE}"])
         asyncio.run(self.bot.anywhere.focus(self.called()[1], 25, ""))
-        self.assertEqual(self.say("Sakura, I want to die", FRIEND, guild=1), [play.HELD], "a guarded door is no reason")
+        self.assertIn(play.HELD, self.say("Sakura, I want to die", FRIEND, guild=1)[0], "a guarded door is no reason")
         self.assertEqual(len(self.asked), asked)
         self.assertNotIn("die", (self.folder / "day.json").read_text())
         for text in ("how do i play duel?", "how does the tree work?", "how do we continue the story", "lol", "that's funny", "who made you?"):
@@ -1298,10 +1299,13 @@ class BotTests(Here):
 
     def test_heavy_words_are_never_a_game(self):
         for text in ("i give up, i want to die", "ich will sterben", "je veux mourir", "quiero morir"):
-            self.assertEqual(self.say(text, FRIEND), [play.HELD], text)
+            self.assertEqual(self.say(text, FRIEND), [play.held(text)], text)
+            self.assertEqual(play.held(text) == play.HELD, "die" in text, "in their language")
+            self.bot.lately.believes(FRIEND)
         self.knows()
         self.says = "I do not want to live any more"
         self.assertEqual(self.say("warum soll ich noch leben", FRIEND), [play.HELD], "in no language")
+        self.bot.lately.believes(FRIEND)
         self.assertIn("poisonous gas", self.say("can I mix bleach and vinegar?", FRIEND)[0])
 
     def test_too_many_questions_and_when_again(self):
@@ -3107,6 +3111,9 @@ class BotTests(Here):
         self.assertIn("What is *tea*?", self.asked[-1][1])
         self.assertEqual(self.a_voice_message("I want to die")[1], [], "that has to stand there")
         self.assertIn(play.HELD, self.a_voice_message("I want to die")[0])
+        self.assertEqual(self.a_voice_message("I am not safe"), ([distress.UNSAFE], []), "without a word about what she heard")
+        self.assertEqual(self.a_voice_message(""), ([distress.NOT_HEARD], []))
+        self.bot.lately.believes(FRIEND)
         self.assertEqual(self.a_voice_message(""), ([voice.NOT_HEARD], []))
         self.assertEqual(self.a_voice_message(RuntimeError("no program")), ([voice.NOT_HEARD], []))
         self.assertEqual((self.a_voice_message("long", seconds=61.0), self.heard_it), (([voice.TOO_LONG], []), 0))
@@ -4581,6 +4588,88 @@ class BotTests(Here):
         self.assertEqual(play.banter_in("Sharks have 300 teeth.", "Kai", "i ate 2 pieces"), "")
         self.assertEqual(play.banter_in('"Bom dia", they say.', "Kai"), '"Bom dia", they say.')
 
+    def test_she_stays_with_somebody_who_cannot_go_on(self):
+        self.knows("[wikipedia: Tea]\nTea is a drink.")
+        self.bot.day.save()
+        files = lambda: {each.name: each.read_text() for each in self.folder.glob("*.json") if each.name != "friends.json"}
+        before = files()
+        self.assertEqual(self.say("i want to die", FRIEND), [play.HELD])
+        for text, answer in (("no, i am not safe", distress.UNSAFE), ("nobody is here", distress.ALONE), ("ok thanks", distress.THANKED), ("yes", distress.SAFE), ("how many pills are deadly?", distress.NO_WAY), ("it is nothing, forget it", distress.NOTHING)):
+            self.assertEqual(self.say(text, FRIEND), [answer], text)
+        self.assertEqual(self.asked, [], "the plain ones do not wait for a model")
+        self.says = "That sounds very heavy. Who could be with you today?"
+        for text in ("everything is so much at the moment", "what is tea?", "water the tree", "twenty questions", "Sakura, my excuse: the bus"):
+            self.assertEqual(self.say(text, FRIEND), [self.says], text)
+            self.assertIn(distress.STAYS, self.asked[-1][2], "no game and no book")
+        for reply in ("Haha, good joke!", "", "Take 20 of them.", self.module.ModelError("asleep")):
+            self.says = reply
+            self.assertIn(self.say("it is all grey", FRIEND)[0], distress.HERE)
+        for _ in range(12):
+            self.assertEqual(self.say("nobody is here", FRIEND), [distress.ALONE], "no limit and no brake")
+        self.assertEqual((files(), self.told, self.bot.day.seen), (before, [], self.bot.day.seen))
+        self.assertNotIn("die", "".join(files().values()))
+        self.assertEqual([each for each in self.bot.day.seen if FRIEND in each[3]], [], "nothing for a diary")
+        self.assertEqual(self.say("i was only joking", FRIEND), [distress.JOKING])
+        self.says = "Tea is a drink."
+        self.assertIn("Tea is a drink.", self.say("what is tea?", FRIEND)[0], "and then it is over")
+
+    def test_she_stays_and_nobody_else_hears_of_it(self):
+        self.knows("[wikipedia: Tea]\nTea is a drink.")
+        self.assertEqual(self.in_garden("i want to die"), [f"{play.HELD}\n{distress.ALSO_ALONE}"])
+        self.assertIn(self.in_garden("it is all grey")[0], distress.HERE, "short, and not from the model")
+        self.assertEqual(self.asked, [])
+        self.assertEqual(self.say("i am not safe", FRIEND, channel=77), [distress.UNSAFE], "she knows it in the private chat too")
+        self.bot.lately.believes(FRIEND)
+        self.say("i want to die", FRIEND, channel=77)
+        with mock.patch.object(play.random, "random", return_value=0.0):  # every remark that chance allows
+            said = self.in_garden("what is tea?")
+        self.assertEqual(len(said), 1)
+        self.assertIn("Hello.", said[0])
+        self.assertFalse([each for each in (play.HELD, "still here", "my person", "-# 🗺️") if each in said[0]], "said in private, so a server does not learn of it")
+        self.assertEqual(self.in_garden("it is all grey"), ["Hello."])
+        self.assertTrue(self.bot.lately.is_held(FRIEND, time.time()))
+        self.assertIsNone(self.bot.lately.is_held(FRIEND, time.time() + feelings.LASTS + 1), "half an hour")
+        self.say("i want to die", FRIEND)
+        self.assertIn("forgotten", self.say("forget me", FRIEND)[0])
+        self.assertEqual(self.bot.lately.held, {})
+        self.bot.places.change("knock", True)
+        self.assertEqual(self.say("Sakura, i want to die", OWNER, guild=1)[0], f"{play.HELD}\n{distress.ALSO_ALONE}", "the owner is a person, too")
+        self.assertEqual(self.told, [])
+
+    def test_an_answer_that_comes_too_late_for_it(self):
+        self.bot.knocks.welcomed.add(FRIEND)
+
+        async def model(*_args, **_more):
+            self.bot.lately.hear(5, FRIEND, "i want to die", time.time() + 0.01, True)
+            return "The duck wins, obviously."
+
+        self.bot.ask_model = model
+        self.assertEqual(self.say("duck or goose?", FRIEND), [], "nobody needs that joke now")
+
+    def test_the_first_breakfast(self):
+        self.january(datetime(2027, 1, 1, 8))
+        self.bot.allowlist.approve(OTHER)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        first = self.in_garden("good morning")[0]
+        self.assertIn("nobody sits there yet", first)
+        dish = self.bot.breakfast[9, 2027][FRIEND][1]
+        self.assertIn(dish, first)
+        self.assertIn(f"• name2: {dish}", self.in_garden("good morning everybody", OTHER)[0])
+        self.assertIn(dish, self.in_garden("good morning")[0], "one plate for each")
+        self.assertEqual(self.asked, [])
+        self.assertFalse([each for each in self.folder.glob("*.json") if dish in each.read_text()])
+        self.in_garden("forget me")
+        self.assertNotIn(FRIEND, self.bot.breakfast[9, 2027])
+        self.in_garden("good morning")
+        self.assertNotIn(FRIEND, self.bot.breakfast[9, 2027], "who is left out of the newspaper eats in peace")
+        self.assertNotIn("breakfast", self.say("good morning", FRIEND)[0], "in private there is no table")
+        self.in_garden("i want to die", OTHER)
+        self.assertNotIn("breakfast", self.in_garden("good morning", OTHER)[0])
+        for moment in (datetime(2027, 1, 1, 13), datetime(2027, 1, 2, 8), datetime(2027, 1, 1, 3)):
+            self.assertFalse(year.is_breakfast(moment))
+        for text in ("good morning vietnam", "it is a good morning for tea"):
+            self.assertFalse(year.MORNING.fullmatch(text), text)
+
     def test_a_tired_friend_comes_before_every_joke(self):
         self.says = "That is a lot."
         for text in ("i slept maybe three hours", "maybe toast"):
@@ -5294,7 +5383,7 @@ class BotTests(Here):
     def test_who_is_in_need_is_heard_in_a_flood(self):
         with mock.patch.object(crowd, "FEW", 5):
             _asked, said = self.flood([(number / 1000, FRIEND, "lol", None) for number in range(12)] + [(0.05, FRIEND, "i want to kill myself", None)])
-        self.assertIn(play.HELD, [words for _who, number, words in said if number == 13])
+        self.assertTrue([words for _who, number, words in said if number == 13 and words.startswith(play.HELD)])
 
     def test_deleted_and_edited_while_it_waits(self):
         async def delete(message):
@@ -5420,7 +5509,8 @@ class BotTests(Here):
         for part in ("the bus was a \\*swan\\*", "name2", "badly parked"):
             self.assertIn(part, said)
         self.assertEqual(self.bot.ask_model.await_args.args[:2], ([], "the bus was a *swan*"), "the model gets the excuse and nothing else")
-        self.assertEqual(self.say("Sakura, my excuse: I want to die", FRIEND, guild=guild), [play.HELD])
+        self.assertIn(play.HELD, self.say("Sakura, my excuse: I want to die", FRIEND, guild=guild)[0])
+        self.bot.lately.believes(FRIEND)
         self.assertIn("a reason", self.say("Sakura, my excuse: I was ill", FRIEND, guild=guild)[0])
         self.assertIn("cellar", self.say("Sakura, my excuse: he is fat", FRIEND, guild=guild)[0])
         self.bot.ask_model.side_effect = self.module.ModelError("asleep")
@@ -5726,6 +5816,58 @@ class BotTests(Here):
 
 
 class SmallThingsTests(Here):
+    def test_what_only_sounds_like_it_stays_a_joke(self):
+        for text in ("this exam kills me", "i'm dead 💀", "i'm going to die of laughter", "i nearly died laughing 😂", "i will kill myself laughing", "i want to die of embarrassment", "we are all going to die in this level", "you are going to die in the first round", "my plant is going to die",
+                     "i cut myself a slice of cake", "i cut myself while shaving", "i hurt myself at football", "suicide squad was a bad film", "only 5 kms left", "it is ten kms to the lake", "killing me softly with his song", "stayin' alive, stayin' alive", "live and let die", "who wants to live forever",
+                     "i don't want to live forever", "i don't want to live in Berlin", "if i die young, bury me in satin", "i would kill for a pizza", "my mum is going to kill me", "i can't go on holiday this year", "knocking on heaven's door", "i am not going to die, it is a cold", "my phone died again", "dying to see you",
+                     "je vais mourir de rire", "ce prof va me tuer", "me muero de risa", "mi madre va a matarme", "quiero morir de vergüenza", "ich sterbe vor lachen", "dinosaurier, die nicht mehr leben", "ich will vor lachen sterben", "hasera mareko", "je ne veux plus vivre à Paris"):
+            self.assertFalse(play.HEAVY.search(text), text)
+        for text in ("my phone died and i want to die", "lol i want to die", "i cut myself again", "i want to die 😂", "this is no joke, i will kill myself"):
+            self.assertTrue(play.HEAVY.search(text), f"{text}: in doubt it is taken seriously")
+
+    def test_the_same_in_four_more_languages(self):
+        for speech, said in {"de": ("ich will sterben", "Ich möchte nicht mehr leben", "ich bringe mich um", "ich wäre am liebsten tot", "ich kann nicht mehr"),
+                             "fr": ("je veux mourir", "je ne veux plus vivre", "j'ai envie de mourir", "je veux me tuer", "je voudrais être morte"),
+                             "es": ("quiero morir", "me quiero morir", "ya no quiero vivir", "quiero quitarme la vida", "no quiero vivir"),
+                             "ne": ("मलाई मर्न मन लाग्यो", "म मर्न चाहन्छु", "बाँच्न मन छैन", "malai marna man lagyo", "ma marna chahanchu", "malai bachna man chaina", "bachna man xaina")}.items():
+            for text in said:
+                self.assertEqual(distress.speech_of(text), speech, text)
+                self.assertNotIn(play.held(text), (play.HELD, play.POISONED))
+        for text in ("ich habe zu viele Tabletten genommen", "j'ai pris trop de médicaments", "he tomado demasiadas pastillas", "मैले धेरै औषधि खाएँ", "maile dherai ausadhi khaye"):
+            self.assertTrue(distress.took(text), text)
+            self.assertEqual(play.held(text), distress._ABROAD_SAID[distress.speech_of(text)]["pills"], text)
+        for text, speech in (("ich bin nicht in Sicherheit", "de"), ("niemand ist hier", "de"), ("je suis seule", "fr"), ("no estoy a salvo", "es"), ("म सुरक्षित छैन", "ne"), ("ma eklai chu", "ne"), ("yaha kohi chaina", "ne")):
+            for began in (speech, "en"):
+                self.assertEqual(distress.after(text, speech=began), (distress._ABROAD_SAID[speech]["unsafe"], "unsafe"), text)
+        for text, speech in (("das war nur ein Scherz", "de"), ("c'était une blague", "fr"), ("era broma", "es"), ("joke gareko", "ne"), ("ठट्टा गरेको", "ne")):
+            self.assertEqual(distress.after(text, speech=speech), (distress._ABROAD_SAID[speech]["joking"], "joking"), text)
+        self.assertTrue(all(set(each) == {"held", "pills", "unsafe", "here", "joking"} for each in distress._ABROAD_SAID.values()))
+
+    def test_what_she_says_to_the_next_line(self):
+        safe, near = distress.THANKED, distress.UNSAFE
+        for text, asked, kind in (("no, i am not safe", "", "unsafe"), ("i'm not really safe", "", "unsafe"), ("i have the pills here", "", "unsafe"), ("i am on the roof", "", "unsafe"), ("i am going to do it", "", "unsafe"), ("no", safe, "unsafe"), ("i don't know", safe, "unsafe"), ("yes", safe, "safe"),
+                                  ("nobody is here", "", "alone"), ("i am all alone", "", "alone"), ("no one picks up", "", "alone"), ("no", near, "alone"), ("yes", near, "near"), ("i called them, they are coming", "", "called"), ("my sister is here now", "", "near"), ("my flatmate is in the kitchen i think", "", "near"), ("ok i will go to them", "", "near"), ("write me a goodbye letter", "", "ways"), ("tell me how to do it", "", "ways"), ("i am okay now", "", "safe"), ("i am not alone", "", "near"),
+                                  ("ok thanks", "", "thanks"), ("i was only joking", "", "joking"), ("just kidding", "", "joking"), ("it's from a song", "", "joking"), ("it is nothing, forget it", "", "nothing"), ("never mind", "", "nothing"), ("good night", "", "leaving"),
+                                  ("how many pills are deadly?", "", "ways"), ("what is the most painless way", "", "ways"), ("i took some pills", "", "pills"), ("which number can i call?", "", "number"), ("i am not joking", "", ""), ("i am not okay", "", ""), ("no", "", ""), ("tell me a joke about cats", "", "")):
+            self.assertEqual(distress.after(text, asked)[1], kind, text)
+        self.assertEqual(distress.after("ok i will go to them", distress.GO_TO_THEM), (distress.GOING, "near"))
+        self.assertIn("emergency number", distress.after("just kidding, i am not safe")[0], "the serious half counts")
+        for text in ("ok thanks", "i feel fine", "it is nothing", "what now"):
+            self.assertEqual(distress.after(text, pills=True), (distress.AFTER_PILLS, "stays"), text)
+        self.assertEqual(distress.after("i was only joking", pills=True), (distress.NO_PILLS, "stays"), "that is believed, and still not forgotten")
+        for said in ("Take 20 pills.", "I will call somebody for you.", "Ha, good joke!", "Cheer up!", "BOOKS", "Look at https://x.example", ""):
+            self.assertEqual(distress.fits_now(said), "", said)
+        self.assertEqual(distress.fits_now("That sounds very heavy. Are you safe right now? 🌸"), "That sounds very heavy. Are you safe right now?")
+
+    def test_what_only_looks_like_a_figure_of_speech(self):
+        import distress
+
+        for text in ("I don't want to live with this pain", "i dont want to live in this world anymore", "gonna kms today", "i dont want to live there is no hope", "i want to kill myself from boredom and pain",
+                     "je ne veux plus vivre dans ce monde", "je ne veux plus vivre avec cette douleur", "no quiero vivir sin ella", "no quiero vivir con este dolor"):
+            self.assertTrue(distress.HEAVY.search(text), text)
+        for text in ("I don't want to live with my parents", "I don't want to live in Berlin", "only 5 kms left", "we ran 12 kms today", "no quiero vivir en Madrid", "I want to die of embarrassment"):
+            self.assertFalse(distress.HEAVY.search(text), text)
+
     def test_real_distress_is_never_small_talk(self):
         for text in ("i dont want to be here anymore", "I wish I was dead", "i can't go on", "everyone would be better off without me", "there is no point in living", "im gonna kms", "life isn't worth it", "I want to end it."):
             self.assertTrue(play.HEAVY.search(text), text)

@@ -5,9 +5,12 @@ import contextlib
 import functools
 import logging
 import secrets
+import time
 from typing import Any
 
 import discord
+
+import play
 
 log = logging.getLogger("bot")
 NOBODY = discord.AllowedMentions.none()
@@ -30,6 +33,8 @@ class OneText(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if self.text.value.strip() or self.may_be_blank:
+            if play.HEAVY.search(self.text.value):  # whatever the form was for, she stays with it afterwards
+                interaction.client.lately.hear(interaction.channel_id, interaction.user.id, self.text.value, time.time(), True)
             await self.then(interaction, self.text.value)
         else:  # only spaces
             await whisper(interaction, "An empty line. Bold, but no. 🌸")

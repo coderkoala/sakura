@@ -21,6 +21,7 @@ import museum
 import play
 import poem
 import voice
+import year
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, for_owner, whisper
 
 log = logging.getLogger("bot")
@@ -164,6 +165,21 @@ class Slowly:
             return False
         place = getattr(message.guild, "id", 0)
         await self.reply(message, self.firsts.show(place, datetime.now().date(), discord.utils.escape_markdown) if place else "The list of firsts belongs to a server, where several of you can be first. Ask me there. 📜", allowed_mentions=NOBODY)
+        return True
+
+    async def about_the_breakfast(self, message: discord.Message) -> bool:
+        """ "Good morning" on the first morning of the year: whoever says it in a server sits down at the table. It is cleared at noon, and stands in no file."""
+        now, who = datetime.now(), message.author
+        if message.guild is None or not year.is_breakfast(now) or not year.MORNING.fullmatch(said := self.without_me(message.content)) or self.is_no_time_for_games(message, said):
+            return False
+        table = self.breakfast.setdefault((message.guild.id, now.year), {})
+        free = [each for each in year.BREAKFAST if each not in [dish for _name, dish in table.values()]] or year.BREAKFAST
+        name = discord.utils.escape_markdown(guard.name(who.display_name))
+        dish = table[who.id][1] if who.id in table else random.choice(free)
+        sit = [each for number, each in table.items() if number != who.id][-12:]
+        if not self.post.out(who.id):  # who wants to stand in no newspaper eats in peace
+            table[who.id] = (name, dish)
+        await self.reply(message, year.table(name, sit, dish, now.year), allowed_mentions=NOBODY)
         return True
 
     def a_first(self, message: discord.Message, talk: bool) -> str:

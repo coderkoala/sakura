@@ -37,7 +37,7 @@ For your account: under **Installation**, tick **User Install** and open the lin
 In a server, say "Sakura", tag her or reply to her. You can also write to her directly. `/help` shows what there is for you.
 
 - **Ask.** She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, and says where the answer is from. When she finds nothing, she says so.
-- **Talk.** Tell her about your day, and she listens, asks back, and for three hours knows what you told her: "what is my cat called?" In a talk she does not push games, and whoever is tired or sad gets a kind word and no joke. An odd question like "bear or shark?" gets an opinion. When it sounds like real danger, she names people who can help. Questions about her person she does not answer.
+- **Talk.** Tell her about your day, and she listens, asks back, and for three hours knows what you told her: "what is my cat called?" In a talk she does not push games, and whoever is tired or sad gets a kind word and no joke. An odd question like "bear or shark?" gets an opinion. When it sounds like real danger, she names people who can help, also in German, French, Spanish and Nepali. Then she stays with it for half an hour: no joke, no game, no book. You are not told, no file holds it, and in a server she offers a private chat. If it was a joke, she believes it. Questions about her person she does not answer.
 - **Speak.** Send her a voice message in a private chat, or as a reply to her: up to a minute, in English. She writes down what she heard, and the sound is deleted at once. With "vm" anywhere in a message she answers with her voice.
 - **Your data.** She remembers one thing that you like. "What do you know about me?" and "who can see what I write?" get a true answer, and "Sakura, forget me" deletes [what is yours](#what-she-keeps-and-for-how-long).
 - **Limits.** 30 questions an hour. When many write at once, each has one question in turn. A 👂 under your message means that she has heard it and is still busy with somebody else. After more than five messages in ten seconds she needs a moment. If she is stopped while you wait, she tells you to ask again.
@@ -60,6 +60,7 @@ Her answers to friends are checked first: no insults, no unknown links, none of 
 | "Sakura, a letter from the future" | A short letter from 31 December, made up from what you gave to the games here, but never from a promise or a time capsule |
 | "Sakura, the firsts of the year" | In January she notes ten firsts: the first laugh, the first complaint, the first good night |
 | "Sakura, happy new year" | On 31 December you burn what shall stay behind. In the first week of January come wishes, a word for the year, and a small promise, which she asks about once. "Forget my wish" takes yours down |
+| "Sakura, good morning" | On the morning of 1 January there is a breakfast under the tree: each of you gets a plate, and sees who sits there already |
 | "Sakura, my slip" | On New Year's Day everybody draws a slip from the tree, with a kind of luck on it. In a server each new slip uncovers one more piece of what the year holds for all of you |
 | "Sakura, a poem for two", "Sakura, read our poem" | A line each in turn, over days if you like, and now and then one of hers. She rings only for whoever pressed **Ring me when it is my turn** |
 | "Sakura, noughts and crosses" | For two, and a move may take days. With your fourth sign your oldest falls off, so there is no draw |
@@ -145,7 +146,7 @@ The second address of the setup asks for these. To answer: **View Channels**, **
 
 ## What she keeps, and for how long
 
-All of it lies in this folder as small files, which Git ignores. Conversations are only in memory: a restart ends them, and of a hundred she forgets the oldest. So is the last story with holes of a channel, which she can read by the fire for a day.
+All of it lies in this folder as small files, which Git ignores. Conversations are only in memory: a restart ends them, and of a hundred she forgets the oldest. So is, for half an hour, that somebody is in distress, and until a restart who sat at the breakfast of 1 January. So is the last story with holes of a channel, which she can read by the fire for a day.
 
 | File | What is in it | How long | "Sakura, forget me" |
 | --- | --- | --- | --- |

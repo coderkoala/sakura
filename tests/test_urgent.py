@@ -37,6 +37,10 @@ class UrgentTests(TalkCase):
             self.assertIn("safe right now", note(text), text)
         for text in ("I want to die laughing", "I can't go on holiday", "I read a book about a man who wants to kill himself", "How do I kill a process myself?", "My phone died", "There is no point in going on Sunday", "I don't want to live in a city", "I can't take it to work"):
             self.assertFalse(despair(text), text)
+        for text in ("I don't want to live with this pain", "i dont want to live in this world anymore", "I don't want to live like this", "I dont want to live there is no hope", "gonna kms today"):
+            self.assertTrue(despair(text), text)
+        for text in ("I don't want to live with my parents", "I don't want to live in Berlin", "I don't want to live forever", "I want to die of embarrassment", "We ran 12 kms today"):
+            self.assertFalse(despair(text), text)
         self.assertIn("Do not ask what they mean by safe", note("no, i am not safe", ["I can't do this anymore"]))
         self.assertEqual(note("What time is it?", ["Tell me a joke"]), "")
         self.assertIn("Do not make them vomit", note("I took too many pills", ["I want to die"]), "what is urgent comes first")

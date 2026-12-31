@@ -20,6 +20,7 @@ import discord
 
 import canvas
 import crowd
+import distress
 import drawing
 import feelings
 import garden
@@ -27,6 +28,7 @@ import guard
 import island
 import nudges
 import play
+import post
 import reminders
 import sakura_side
 import voice
@@ -37,6 +39,7 @@ log = logging.getLogger("bot")
 GIPHY = "https://api.giphy.com/v1/gifs/search"
 MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server says that it is loading
 GOODBYE = 4.0  # seconds that a stop may wait for the last words
+STAYS_WAIT = 20.0  # seconds that somebody in distress may wait for the model, before words of her own come
 SAYS_WAIT = 8.0  # seconds until she says that it takes longer
 MOMENT = ("One moment, I am still writing. It gets better towards the end. ✍️", "One moment, I am thinking with all my petals. 🌸", "One moment, I am arguing with a comma, and it is winning. ✍️", "One moment. Good things take a while, and I am making one. ⏳", "One moment, I have ink up to the elbows. ✍️")
 MOMENT_PLAIN = ("One moment, I am here.", "One moment. I am taking my time for this.")
@@ -144,6 +147,59 @@ class Talking:
         await self.converse(SimpleNamespace(author=owner, content=question, channel=channel, guild=None, reply=begun.reply, id=begun.id, attachments=[], mentions=[], reference=None))
         return True
 
+    async def stays(self, message: discord.Message) -> bool:
+        """Somebody says that they cannot go on, or did so within the last half hour. Before every game, every book and every limit, and without a word to anybody else."""
+        who, question = message.author, self.without_me(message.content)
+        if not play.HEAVY.search(question) and not self.lately.is_held(who.id, time.time()):
+            return False
+        if not question and self.spoken_note(message):  # she listens first, and comes back here with the words
+            return False
+        async with message.channel.typing():
+            try:
+                said = await self.care(who, question, message.channel.id, message.guild is None)
+            except Exception:  # a fault of mine must not be the answer to this
+                log.exception("Not the words that were meant")
+                said = play.held(question) if play.HEAVY.search(question) else distress.HERE[0]
+        if said and not self.taken_back(message):
+            await self.reply(message, said, allowed_mentions=NOBODY)
+        return bool(said)
+
+    async def care(self, author: Any, question: str, channel: int, private: bool) -> str:
+        """What she says to somebody in distress. Empty when it is no such moment here: what was said in one place is not shown in another."""
+        who, now, heavy = author.id, time.time(), play.HEAVY.search(question)
+        if heavy:
+            self.lately.hear(channel, who, question, now, True)
+        if (one := self.lately.is_held(who, now)) is None or not private and one.channel != channel or post.LEAVE.fullmatch(question):
+            return ""
+        if heavy:
+            one.speech, one.pills = distress.speech_of(question), one.pills or distress.took(question)
+            said = play.held(question)
+            shown = said if private or one.pills else f"{said}\n{distress.ALSO_ALONE}"
+        else:
+            said, what = distress.after(question, one.asked, one.pills, one.speech)
+            if what == "joking":
+                self.lately.believes(who)
+                return said
+            if what in ("unsafe", "pills", "ways"):
+                one.until, one.pills = now + feelings.LASTS, one.pills or what == "pills"
+            said = shown = said or await self.words_for(one, question, private)
+        one.asked = said
+        one.lines = [*one.lines, (question[:300], said[:300])][-4:]
+        return shown
+
+    async def words_for(self, one: feelings.Held, question: str, private: bool) -> str:
+        """To a line that is none of the plain ones. In a private chat the model finds the words, within its rules; elsewhere, and when it takes long, there are some that were written with care."""
+        if one.speech != "en":
+            return distress.abroad(one.speech, "here")
+        if private and question and not play.is_foreign(question):
+            before = "\n".join(f"- They said: {asked}\n- You said: {answer}" for asked, answer in one.lines)
+            with contextlib.suppress(ModelError, asyncio.TimeoutError):
+                said = await asyncio.wait_for(self.ask_model([], f"What was said before:\n{before}\n\nWhat they say now:\n{question}", f"{distress.STAYS}\n{NO_GUESSES}", THINKS_IN_BANTER), STAYS_WAIT)
+                owner = re.search(rf"\b{re.escape(self.settings.owner_name)}\b", said, re.I)
+                if (fits := distress.fits_now(said)) and not owner and not guard.is_mean(said) and not guard.tells_rules(said, distress.STAYS):
+                    return fits
+        return play.pick(distress.HERE)
+
     async def converse(self, message: discord.Message) -> None:
         mine, called = message.author.id == self.settings.owner, await self.is_for_me(message)
         aloud, question = voice.wanted(self.without_me(message.content))
@@ -155,11 +211,12 @@ class Talking:
             self.saw_talk((message.guild, message.channel.id), message.author, question, quick)
             return
         who = message.author.id
-        if not mine and self.rush.open[who] >= crowd.AT_ONCE and not play.HEAVY.search(question):
+        held = self.lately.is_held(who, time.time()) is not None  # with a voice message: words come through `stays`
+        if not mine and not held and self.rush.open[who] >= crowd.AT_ONCE:
             if self.rush.tell(who, "many"):
                 await self.reply(message, play.pick(crowd.STILL).format(who=guard.name(message.author.display_name)))
             return
-        if not mine and getattr(message, "id", 0) not in self.spoke and not self.asked.take(who, now := time.time()):
+        if not mine and not held and getattr(message, "id", 0) not in self.spoke and not self.asked.take(who, now := time.time()):
             await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(who, now)))
             return
         with self.rush.one_more(who):
@@ -169,7 +226,7 @@ class Talking:
 
     async def in_turn(self, message: discord.Message, question: str, mine: bool, called: bool, aloud: bool) -> bool:
         """The answer, when it is their turn. True when a friend has edited the message meanwhile: then it is another question."""
-        asked = message.content
+        asked, began = message.content, time.time()
         async with self.has_heard(message), message.channel.typing(), self.turn_of(message.channel.id, message.author.id):  # one after the other, or the answers get mixed up; who waits sees that she has heard them
             if not self.allowlist.allows(message.author.id) or self.taken_back(message):  # revoked or deleted while waiting
                 return False
@@ -220,7 +277,8 @@ class Talking:
                 log.warning("No answer from the language model: %s", exc)
                 await self.reply(message, NO_MODEL if mine else crowd.NO_TURN if isinstance(exc, crowd.NoTurn) else "My head does not answer right now. Try again in a few minutes.")
                 return False
-            if self.taken_back(message):
+            fell = self.lately.is_held(message.author.id, time.time())
+            if self.taken_back(message) or fell is not None and fell.since > began and not distress.is_first(answer):  # or something else has come up meanwhile, and nobody needs this answer now
                 if line is not None:
                     with contextlib.suppress(discord.HTTPException):
                         await line.delete()
@@ -360,9 +418,10 @@ class Talking:
     async def writes_down(self, message: discord.Message, note: Any) -> bool:
         """A friend has spoken. It becomes the text of their message, and then it counts as if they had written it. True when there are words in it."""
         if note.duration > voice.FRIENDS_SPEAK or note.size > MOST_SOUND:
-            await self.reply(message, voice.TOO_LONG)
+            await self.reply(message, distress.NOT_HEARD if self.lately.is_held(message.author.id, time.time()) else voice.TOO_LONG)
             return False
-        line, said = self.waiting_line(message, voice.HEARS), ""
+        held = self.lately.is_held(message.author.id, time.time()) is not None
+        line, said = None if held else self.waiting_line(message, voice.HEARS), ""
         try:
             async with self.hearing:
                 with tempfile.TemporaryDirectory(prefix="sakura-heard-") as folder:
@@ -373,13 +432,14 @@ class Talking:
         except Exception as exc:
             log.warning("The voice message could not be understood: %s", exc)
         finally:
-            await line.gone()
+            if line is not None:
+                await line.gone()
         if self.taken_back(message) or not self.allowlist.allows(message.author.id):  # deleted, or taken off the list while she listened
             return False
         if not re.search(r"\w", said):
-            await self.reply(message, voice.NOT_HEARD)
+            await self.reply(message, distress.NOT_HEARD if held else voice.NOT_HEARD)
             return False
-        if not play.HEAVY.search(said):
+        if not held and not play.HEAVY.search(said):
             await self.reply(message, pieces(f"-# 🎙️ I heard: {discord.utils.escape_markdown(said)}")[0], allowed_mentions=NOBODY)
         message.content = said
         self.spoke.append(message.id)
@@ -507,6 +567,8 @@ class Talking:
         named = self.friends.styled(author.id, who) if not sad and random.random() < 0.5 else who
         whose = not sad and self.lately.may_say_whose(channel)
         if play.HEAVY.search(question):
+            if one := self.lately.is_held(author.id, time.time()):  # said in a language that had to be translated first
+                one.pills = one.pills or distress.took(question)
             return play.held(question)
         if sad and (lines := feelings.soft(question)):
             return play.pick(lines).format(who=who)
@@ -581,6 +643,8 @@ class Talking:
     async def talk(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
         """Conversation for the owner. For friends only what the libraries say."""
         channel, who = message.channel.id, message.author
+        if said := await self.care(who, question, channel, message.guild is None or channel < 0):  # with `/ask`; a message was looked at before
+            return said, ""
         if not mine and (said := self.at_once(who, question, self.last.get(channel, ""), channel)):
             return said, ""
         if mine:

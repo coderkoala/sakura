@@ -47,6 +47,15 @@ def soft(question: str) -> tuple[str, ...]:
     return next((lines for asked, lines in ((THANKS, FOR_THANKS), (NIGHT, FOR_NIGHT), (SHORT, HERE)) if asked.fullmatch(question)), ())
 
 
+class Held:
+    """Somebody has said that they cannot go on. Only in memory: until when she stays with it, where it was said, and the last few lines."""
+
+    def __init__(self, channel: int, now: float):
+        self.channel, self.since, self.until = channel, now, now + LASTS
+        self.speech, self.pills, self.asked = "en", False, ""
+        self.lines: list[tuple[str, str]] = []
+
+
 class Lately:
     """For each person in each channel: what they said to her this evening, what she answered to the last two, and whether it was sad."""
 
@@ -55,12 +64,20 @@ class Lately:
         self.looked_up: set[tuple[int, int]] = set()  # whose question just went to the library
         self.sad: dict[tuple[int, int], tuple[float, bool]] = {}  # until when, and whether a laugh ends it
         self.low: dict[tuple[int, int], float] = {}  # until when somebody is tired or let down
+        self.held: dict[int, Held] = {}  # by person, because they may go on in a private chat
         self.since: dict[int, int] = Few()  # answers in a channel since she last said whose she is
 
     def hear(self, channel: int, who: int, text: str, now: float, heavy: bool = False) -> bool:
         """Whether it is a sad moment."""
         key = channel, who
         until, deep = self.sad.get(key, (0.0, False))
+        if heavy:
+            old = self.held.get(who)
+            self.held[who] = new = Held(channel, now)
+            if old is not None and old.until > now:
+                new.since, new.speech, new.pills, new.lines = old.since, old.speech, old.pills, old.lines
+        elif one := self.is_held(who, now):
+            self.sad[key] = until, deep = one.until, True  # also where it was not said: nobody hears of it, but she is gentle
         if heavy or is_sad(text):
             self.sad[key] = now + LASTS, heavy or deep and until > now
         elif until <= now or LIFTS.search(text) and not deep:
@@ -70,6 +87,18 @@ class Lately:
         if LOW.search(text) and not LIFTS.search(text):
             self.low[key] = now + LASTS
         return key in self.sad
+
+    def is_held(self, who: int, now: float) -> "Held | None":
+        if (one := self.held.get(who)) is not None and one.until <= now:
+            del self.held[who]
+            return None
+        return one
+
+    def believes(self, who: int) -> None:
+        """It was a joke, and that is that."""
+        self.held.pop(who, None)
+        for key in [each for each in self.sad if each[1] == who]:
+            del self.sad[key]
 
     def is_down(self, channel: int, who: int) -> bool:
         """Sad or low, as of what they said last: no teasing, and no remark about herself."""
@@ -112,6 +141,7 @@ class Lately:
         return channel not in self.since or self.since[channel] >= PAUSE
 
     def leave(self, who: int) -> None:
+        self.held.pop(who, None)
         for kept in (self.said, self.sad, self.low):
             for key in [each for each in kept if each[1] == who]:
                 del kept[key]
