@@ -195,7 +195,7 @@ An argument with `*` is needed.
 | `history.pages` | Search web pages that the user kept to read later. | `words`\* | read | no |
 | `history.review` | A month or year in review: finished, decided, learned, spent, worked, mood, against the time before. | `period` | read | no |
 | `history.search` | Search everything kept here at once: notes, mail, events, promises, records, documents. | `words`\* | read | no |
-| `history.trip` | One trip: dates, events, tickets, packing, papers that end too early, spending. | `trip` | read | no |
+| `history.trip` | One trip: dates, events, tickets, packing, papers that end too early, reminders, birthdays on the way, debts, spending. | `trip` | read | no |
 | `history.trips` | Where the user has been: trips and stays abroad with their dates. |  | read | no |
 | `history.watched` | What the pages that the owner has watched said last. Looks at no site. |  | read | no |
 | `history.years` | What happened around this day in the years before. |  | read | no |

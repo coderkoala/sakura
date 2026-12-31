@@ -36,6 +36,10 @@ def _sums(rows: list[dict[str, Any]]) -> dict[str, str]:
 def pick_trip(ctx: Any, name: str | None, today: date) -> dict[str, Any]:
     """The named one, else the one that is on, the next, or the last."""
     if name:
+        said = set(re.findall(r"\w+", name.lower()))
+        known = [each for each in ctx.records.list("trip", today=today) if said and said <= set(re.findall(r"\w+", f"{each['title']} {each['fields'].get('place', '')}".lower()))]
+        if len(known) == 1:  # and not the hotel in Pokhara that somebody paid
+            return known[0]
         trip = ctx.records.find(name)
         if trip["kind"] != "trip":
             raise RecordError(f"#{trip['id']} {trip['title']} is a {trip['kind']}, not a trip")
@@ -44,6 +48,21 @@ def pick_trip(ctx: Any, name: str | None, today: date) -> dict[str, Any]:
     if not trips:
         raise RecordError("no trip is written down. To add one: sakura records add trip Pokhara from=2027-01-10 until=2027-01-14")
     return next((each for each in trips if each["fields"]["until"] >= today.isoformat()), trips[-1])
+
+
+def _around(ctx: Any, trip: dict[str, Any], names: set[str], first: str, last: str, today: date) -> dict[str, Any]:
+    """What else belongs to a trip although nobody put it there: reminders that speak of it, birthdays on the way, and money between those who go."""
+    speaks = lambda text: bool((names - {"with", "trip", "from", "days", "weekend"}) & set(re.findall(r"\w+", text.lower())))  # noqa: E731
+    reminders = [{"what": each["payload"]["message"], "at": each["due_at"]} for each in (ctx.app.jobs.list("scheduled", limit=500) if ctx.app is not None else [])
+                 if each["kind"] == "reminder" and speaks(each["payload"].get("message", "")) and _day_of(each["due_at"]) <= last]
+    birthdays = []
+    for each in ctx.contacts.export_data() if ctx.contacts else []:
+        for year in {first[:4], last[:4]} if each.get("birthday") else ():
+            if first <= (day := f"{year}-{each['birthday']}") <= last:
+                birthdays.append({"who": each["name"], "day": day})
+    owed = [{"who": each["fields"]["who"], "to_me": each["fields"]["direction"] == "to me", "amount": str(each["open_amount"]), "currency": each["fields"].get("currency", "NPR")} for each in ctx.records.list("owed", today=today)
+            if each.get("open_amount", 0) > 0 and speaks(f"{each['title']} {each['fields'].get('note', '')}")]
+    return {"reminders": sorted(reminders, key=lambda each: each["at"]), "birthdays": sorted(birthdays, key=lambda each: each["day"]), "owed": owed}
 
 
 def packet(ctx: Any, name: str | None, today: date) -> dict[str, Any]:
@@ -74,7 +93,7 @@ def packet(ctx: Any, name: str | None, today: date) -> dict[str, Any]:
             if each["kind"] in ("passport", "visa", "insurance") and each["expires_on"] <= (date.fromisoformat(last) + timedelta(days=183 if each["kind"] == "passport" else 0)).isoformat()] if ctx.renewals else []
     return {"id": trip["id"], "title": trip["title"], "from": first, "until": last, "place": trip["fields"].get("place", ""), "country": trip["fields"].get("country", ""),
             "days_left": (date.fromisoformat(first) - today).days, "events": sorted(events, key=lambda each: each["at"]), "tickets": mails, "lists": lists, "spent": sums, "spent_npr": total,
-            "rates_of": rates["data"]["date"] if total is not None and rates else None, "papers": ends}
+            "rates_of": rates["data"]["date"] if total is not None and rates else None, "papers": ends, **_around(ctx, trip, names, first, last, today)}
 
 
 NEPAL_NUMBERS = "Police 100, tourist police 1144, ambulance 102, fire 101"
@@ -205,11 +224,17 @@ def remind_client(ctx: Any, which: str, today: date) -> dict[str, Any]:
 
 def packet_lines(output: dict[str, Any]) -> list[str]:
     where = ", ".join(each for each in (output["place"], output["country"]) if each)
-    lines = [f"{output['title']}, {output['from']} to {output['until']}" + (f", {where}" if where else "") + (f", {when(output['days_left'])}" if output["days_left"] >= 0 else "")]
+    day = lambda text: f"{date.fromisoformat(text):%A %-d %B}"  # noqa: E731
+    lines = [f"{output['title']}, {day(output['from'])} to {day(output['until'])} {output['until'][:4]}" + (f", {where}" if where and where.lower() not in output["title"].lower() else "") + (f", {when(output['days_left'])}" if output["days_left"] >= 0 else "")]
     lines += [f"- {each['title']} ends {each['ends']}, too early for this trip" for each in output["papers"]]
     lines += [f"{datetime.fromisoformat(each['at']):%a %-d %b %H:%M}  {each['what']}" + (f", {each['where']}" if each["where"] else "") for each in output["events"]]
     lines += [f"- ticket: {each['subject']}  [mail #{each['mail']}]" for each in output["tickets"]]
-    lines += [f"- {each['title']}: " + (f"{len(each['left'])} left: {', '.join(each['left'][:6])}" if each["left"] else "all done") for each in output["lists"]]
+    lines += [f"- {each['title']}: " + (f"{len(each['left'])} left: {', '.join(re.sub(r'^[0-9]+[.] ', '', step) for step in each['left'][:6])}" if each["left"] else "all done") for each in output["lists"]]
+    lines += [f"- {datetime.fromisoformat(each['at']).astimezone():%A %-d %B, %H:%M}, I remind you: {each['what']}" for each in output["reminders"]]
+    lines += [f"- {day(each['day'])} is the birthday of {each['who']}, while you are there" for each in output["birthdays"]]
+    lines += [f"- {each['who']} owes you" + f" {money(_amount(each['amount']), each['currency'])}" if each["to_me"] else f"- you owe {each['who']} {money(_amount(each['amount']), each['currency'])}" for each in output["owed"]]
+    if output["days_left"] > 0 and not output["lists"]:
+        lines.append(f"- there is no packing list yet. Say: make a packing list for {output['place'] or output['title']}")
     if output["spent"]:
         lines.append("Spent: " + ", ".join(money(_amount(value), code) for code, value in output["spent"].items())
                      + (f", together about {output['spent_npr']:,.0f} NPR at the rates of {output['rates_of']}" if output["spent_npr"] is not None else ""))
@@ -268,7 +293,7 @@ def journey_capabilities() -> list[Capability]:
                           log_fn=_quiet, preview_fn=lambda given, ctx: {"mutates": False, "effect": "read your trips, mail index, calendar, expenses and records"})
 
     return [
-        make("history.trip", "One trip: dates, events, tickets, packing, papers that end too early, spending.", lambda ctx, given, today: packet(ctx, given.get("trip"), today), packet_lines,
+        make("history.trip", "One trip: dates, events, tickets, packing, papers that end too early, reminders, birthdays on the way, debts, spending.", lambda ctx, given, today: packet(ctx, given.get("trip"), today), packet_lines,
              {"trip": ArgSpec("str", "which trip, else the next one", max_length=200)}, (("show my next trip", {}), ("prepare my trip", {}), ("what did my trip cost", {})), ("trip", "itinerary", "journey", "holiday", "leave for")),
         make("history.trips", "Where the user has been: trips and stays abroad with their dates.", lambda ctx, given, today: {"items": been(ctx, today)}, been_lines, {},
              (("where have I been", {}), ("list my trips", {})), ("travelled",)),

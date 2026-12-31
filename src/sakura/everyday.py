@@ -749,6 +749,9 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("history.day", {"day": match["when"]})
     if WEIGHT_GOES.fullmatch(plain):
         return Everyday("records.list", {"kind": "measure", "words": "weight"}, _weight_goes)
+    if match := MY_TRIP.fullmatch(plain):
+        where = next((match[each] for each in ("a", "b", "c", "d") if match[each]), "")
+        return Everyday("history.trip", {"trip": where} if where else {})
     if match := TIME_ON.fullmatch(plain):
         days = {"today": 1, "this week": today.weekday() + 1, "this month": today.day}[match["when"]]
         return Everyday("focus.spent", {"days": days}, _time_on((match["what"] or "").strip(), match["when"]))
@@ -886,6 +889,8 @@ def _weight_goes(output: dict[str, Any]) -> str | None:
 
 
 CHART = re.compile(r"\W*(?:please )?(?:(?:can|could) you )?(?:(?:make|draw|show|give|create)(?: me)? (?:a |the )?(?P<kind>line |bar )?(?:chart|graph|plot|diagram|curve) (?:of|for|with|from) |(?:plot|chart|graph) )(?:the )?(?:(?P<column>[\w %°/-]{1,40}?) (?:in|from|of) (?:the )?)?(?P<path>'[^']+\.(?:csv|tsv)'|\"[^\"]+\.(?:csv|tsv)\"|[^\s'\"]+\.(?:csv|tsv))(?: please)?\W*", re.I)
+MY_TRIP = Pattern(r"what do (?:i|we) (?:still )?(?:have|need) to do before (?:the|my|our) (?:next )?trip(?: to (?P<a>[\w ]{3,30}))?|(?:am i|are we|is everything) ready for (?:(?:the|my|our) (?:next )?trip(?: to (?P<b>[\w ]{3,30}))?)|how is (?:the|my|our) trip(?: to (?P<c>[\w ]{3,30}?))?(?: looking| coming along| going)?"
+                  r"|(?:tell me about|show(?: me)?|what about) (?:my|our|the) (?:next )?trip(?: to (?P<d>[\w ]{3,30}))?")
 TIME_ON = Pattern(r"how (?:long|much|many hours) (?:did i|have i) (?:stud(?:y|ied)|work(?:ed)?|practi[cs]ed?|learn(?:ed)?)(?: (?:on |for )?(?:the |my )?(?P<what>(?!today|this)[\w-]+(?: (?!today|this)[\w-]+){0,3}))? (?P<when>today|this week|this month)(?: so far)?")
 
 

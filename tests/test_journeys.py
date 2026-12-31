@@ -55,7 +55,8 @@ class JourneyCase(unittest.TestCase):
                          ("Pokhara", 15, 1, ["E-ticket Pokhara"], {"NPR": "500.00"}))
         said = "\n".join(journeys.packet_lines(output))
         self.assertIn("Passport ends 2027-06-01, too early", said)
-        self.assertIn("2 left: 1. boots, 2. hat", said)
+        self.assertIn("Pokhara, Sunday 10 January to Thursday 14 January 2027", said)
+        self.assertIn("2 left: boots, hat", said)
         self.assertEqual([each["title"] for each in journeys.been(self.ctx, DAY)], ["Old"])
         self.app.records.add("task", "Tax form")
         with self.assertRaises(RecordError):

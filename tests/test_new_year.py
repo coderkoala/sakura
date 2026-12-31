@@ -33,6 +33,26 @@ class NewYearTests(unittest.TestCase):
         self.assertIn("food for 4.", amounts_meant("a dinner for four"))
         self.assertEqual(amounts_meant("dinner at 8"), "")
 
+    def test_a_trip_with_all_that_belongs_to_it(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        app = make_app(Path(temp.name))
+        self.addCleanup(app.close)
+        ask = "What do I have to do before the trip?"
+        self.assertIsNone(answer_now(app, ask), "there is none: the model talks about it")
+        app.records.add("trip", "Pokhara with Asha", fields={"from": "2098-01-15", "until": "2098-01-18", "place": "Pokhara"})
+        app.contacts.add("Asha", birthday="01-17")
+        app.contacts.add("Bikash", birthday="03-02")
+        app.records.add("owed", "Hotel in Pokhara", fields={"who": "Asha", "direction": "by me", "amount": 5250})
+        app.records.add("owed", "Lunch", fields={"who": "Bikash", "direction": "to me", "amount": 300})
+        for text, day in (("Buy the bus tickets for Pokhara", 13), ("Water the plants", 12)):
+            app.jobs.submit_reminder(text, due_at=datetime(2098, 1, day, 3, tzinfo=ZoneInfo("UTC")))
+        said = answer_now(app, ask).answer
+        for each in ("Pokhara with Asha, Wednesday 15 January to Saturday 18 January 2098", "I remind you: Buy the bus tickets for Pokhara", "Friday 17 January is the birthday of Asha", "you owe Asha", "5,250", "no packing list yet"):
+            self.assertIn(each, said)
+        self.assertNotRegex(said, "Bikash|plants|\\d{4}-\\d{2}")
+        self.assertEqual(answer_now(app, "Is everything ready for my trip to Pokhara?").answer, said)
+
     def test_goals_in_plain_words(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
