@@ -114,7 +114,7 @@ story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 canvas = load("canvas")
 hints, firsts, lost, lamp = load("hints"), load("firsts"), load("lost"), load("lamp")
-parcel = load("parcel")
+parcel, night = load("parcel"), load("night")
 fibs = load("fibs")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
@@ -2698,6 +2698,7 @@ class BotTests(Here):
             "about_the_tree": ("water the tree", "how is our tree?", "I feel better now. Water the tree"),
             "about_the_gnome": ("where is the gnome?", "Bertil"),
             "about_the_museum": ("my excuse: the bus was a swan", "the excuse museum", "show us the museum", "where is the museum of excuses", "the excuses"),
+            "about_the_night": ("keep watch tonight", "good night, keep watch over me please", "will you watch over my dreams?", "the night watch", "can you keep watch too?", "keep watch over me too", "stand guard while I sleep", "the night report", "read me the night report"),
             "about_the_parcel": ("the parcel", "our parcel", "where is the parcel?", "unwrap the parcel", "open the parcel please", "take off a layer of the parcel", "shake the parcel", "my guess for the parcel: a cat", "i think it's a clock in the parcel"),
             "about_the_jar": ("for the jar: we laughed all evening", "a good moment: the sun came out", "open the jar", "the jar of good moments", "take that out of the jar"),
             "about_our_picture": ("our picture", "show us our picture", "let's paint a picture together", "for our picture: a fox at night", "add a whale to our picture", "a picture by all of us"),
@@ -2758,7 +2759,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 24, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 25, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -5007,6 +5008,74 @@ class BotTests(Here):
         for text in ("you are fat", "@everyone https://x.com", "Mina's brain", "my grandma died", "x" * 41, "<@123>"):
             self.assertTrue(parcel.refused(text, ["Mina"]), text)
 
+    def test_she_keeps_watch(self):
+        """Two go to bed, and both hear of the same night."""
+        self.january(datetime(2027, 1, 4, 23))
+        self.bot.knocks.welcomed.add(FRIEND)
+        self.assertEqual(self.in_garden("the night report"), [night.NONE])
+        with mock.patch.object(self.bot, "say", mock.AsyncMock(return_value=None)) as spoken:
+            self.assertIn("dreams, not doors", self.in_garden("keep watch tonight vm")[0])
+            self.assertIn(spoken.await_args.args[1], night.SONGS)
+        self.assertIn("already", self.in_garden("keep watch over me")[0])
+        self.in_garden("good night, keep watch please", OWNER)
+        self.assertIn("still at work", self.in_garden("how was the night?")[0])
+        self.new_bot()
+        self.bot.knocks.welcomed.add(FRIEND)
+        self.january(datetime(2027, 1, 5, 4, 59))
+        self.assertNotIn("night report", "\n".join(self.in_garden("i am still awake")))
+        self.january(datetime(2027, 1, 5, 8))
+        mine = self.in_garden("good morning")
+        self.assertIn("**The night report**", mine[-1])
+        self.assertIn("two doors, yours and the one of", mine[-1])
+        self.assertNotIn("night report", "\n".join(self.in_garden("is it cold outside")), "once")
+        with mock.patch.object(self.bot, "say", mock.AsyncMock(return_value=None)) as spoken:
+            theirs = self.in_garden("how was the night? vm", OWNER)
+        self.assertEqual(theirs[0].split("\n")[1:4], mine[-1].split("\n")[1:4], "the same night")
+        self.assertNotIn("*", spoken.await_args.args[1])
+        self.assertEqual(len(theirs), 1, "and not a second time")
+        self.january(datetime(2027, 1, 6, 12))
+        self.bot.nights.tidy(time.time())
+        self.assertEqual(self.bot.nights.kept, {})
+
+    def test_the_night_report_can_wait(self):
+        """Not into a sorrow, not at the end of the day, and not when they ask for something else."""
+        self.bot.knocks.welcomed.add(FRIEND)
+        for hour, text, comes in ((8, "good morning", True), (8, "my grandma died last night", False), (15, "good morning", False)):
+            self.january(datetime(2027, 1, 4, 23))
+            self.bot.nights.kept = {}
+            self.bot.lately.sad.clear()
+            self.assertIn("🏮", self.say("keep watch tonight", FRIEND)[0], "in a private chat, too")
+            self.january(datetime(2027, 1, 5, hour))
+            self.assertEqual("night report" in "\n".join(self.say(text, FRIEND)), comes, text)
+        self.bot.nights.kept = {}
+        server = SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)
+        for text in ("how was the night?", "what happened last night"):
+            self.assertNotEqual(self.means(text, FRIEND, server), "about_the_night", "then it is about the server")
+        self.assertNotEqual(self.means("how was the night", OWNER, None), "about_the_night")
+        for text in ("I have to keep watch tonight at work", "watch a film with me tonight", "watch my dog", "can you guard the door", "what did you see in the film"):
+            self.assertNotEqual(self.means(text, FRIEND, server), "about_the_night", text)
+        self.january(datetime(2027, 1, 5, 2))
+        self.assertTrue(self.bot.nights.watch(9, FRIEND, "Mina", time.time()))
+        self.assertEqual(len(self.bot.nights.report(9, FRIEND)), 2, "nothing from the hour before")
+        self.bot.nights.watch(8, FRIEND, "Mina", datetime(2027, 1, 5, 4, 58).timestamp())
+        self.assertEqual(self.bot.nights.report(8, FRIEND), [night.SHORT])
+        self.assertEqual(night.morning(time.time()), datetime(2027, 1, 5, 5), "who goes to bed at two sleeps until the same morning")
+
+    def test_what_was_odd_on_new_years_day(self):
+        self.january(datetime(2027, 1, 1, 11))
+        server = SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)
+        for text in ("happy new year, late but still", "happy new year, a bit late", "hny better late than never", "happy new year again"):
+            self.assertEqual(self.means(text, FRIEND, server), "about_the_year", text)
+        self.assertNotEqual(self.means("happy new year is a silly song", FRIEND, server), "about_the_year")
+        for text in ("who was first today?", "who was the first this year?"):
+            self.assertEqual(self.means(text, FRIEND, server), "about_the_firsts", text)
+        self.assertTrue(play.RECAP.fullmatch("what did i miss last night"))
+        self.assertIn("very first day", brain.days(datetime(2027, 1, 1)))
+        self.assertNotIn("very first", brain.days(datetime(2027, 1, 2)))
+        self.assertEqual(self.bot.still_open(9, 70), [])
+        self.bot.january.give(9, FRIEND, "Mina", "Tea")
+        self.assertIn("word of the year", self.bot.still_open(9, 70)[0])
+
     def test_a_parcel_over_five_days(self):
         self.january(datetime(2027, 1, 4, 12))
         self.assertIn("in a server", self.say("the parcel", FRIEND)[0])
@@ -5680,6 +5749,8 @@ class BotTests(Here):
         bot.boxes.look(9, FRIEND, datetime(2027, 1, 1).date())
         bot.jar.put(9, FRIEND, "Mina", "we laughed", now) if hasattr(bot.jar, "put") else None
         bot.day.keep()
+        bot.nights.watch(9, FRIEND, "Mina", now)
+        bot.nights.watch(FRIEND, FRIEND, "Mina", now)
         self.in_garden("forget me")
         stays = {"allowlist.json", "knocks.json", "post.json"}  # who may talk to her, whom she has met, and who wants to be left out
         found = {each.name for each in self.folder.iterdir() if str(FRIEND) in each.read_text()}

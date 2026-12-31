@@ -24,6 +24,7 @@ GAMES = {  # when it fits, and what she says
     "twenty": (r"\b(?:quiz|trivia|guess|riddles?|puzzles?|animals?|cats?|dogs?|whales?|penguins?)\b", "🤔 Now I am thinking of something, too. Say \"Sakura, twenty questions\", and find out what."),
     "bingo": (r"\b(?:predict\w*|guess(?:es|ing)?|this year|next year|will (?:it|we|somebody)|bingo|lottery|horoscope|future)\b", "🎯 That could go into our year bingo. Say \"Sakura, year bingo\"."),
     "parcel": (r"\b(?:parcels?|packages?|presents?|gifts?|deliver(?:y|ed)|unpack\w*|unwrap\w*|surprises?|birthdays?|curious|curiosity)\b", "📦 There is a parcel here without a sender. Say \"Sakura, the parcel\"."),
+    "night": (r"\b(?:good ?night|(?:going|off|time) (?:to|for) bed|go to (?:bed|sleep))\b", "🏮 If you like, I stay up for you, and tell you in the morning who came by. Say \"Sakura, keep watch tonight\"."),
     "paper": (r"\b(?:gossip\w*|the news|headlines?|journalis\w*|newspapers?|breaking)\b", "📰 We have a newspaper of our own, and it takes nothing seriously. Say \"Sakura, the newspaper\"."),
     "fire": (r"\b(?:co[sz]y|fireplaces?|campfires?|blankets?|fairy ?tales?|bedtime|audiobooks?|podcasts?|read aloud|snow(?:ing|s)?)\b", "🪵 That calls for a story by the fire, and I read it with my own voice. Say \"Sakura, read it to us\"."),
     "letter": (r"\b(?:letters?|postcards?|time (?:travel|machine)\w*|in (?:ten|five|a few) years|end of the year)\b", "✉️ The end of this year has already written to us. Say \"Sakura, a letter from the future\"."),
@@ -31,7 +32,7 @@ GAMES = {  # when it fits, and what she says
     "firsts": (r"\b(?:(?:my|our|the|for the) first|first time|resolutions?|new start|january)\b", "🥇 I keep a list of what happens for the first time this year. Say \"Sakura, the firsts of the year\"."),
     "today": (r"\b(?:party|celebrat\w*|cake|weekend|friday|festival)\b", "🎏 By the way, today is a holiday. I made it up. Say \"Sakura, what are we celebrating today?\"."),
 }
-HIDDEN = ("parcel", "paper", "fire", "letter", "lost", "firsts", "today")  # what the help does not name, or nobody finds: it goes first
+HIDDEN = ("parcel", "night", "paper", "fire", "letter", "lost", "firsts", "today")  # what the help does not name, or nobody finds: it goes first
 ALONE = 1  # stands for the direct messages of the owner, so that no number of a person is kept
 FOR_TWO = {"evenings": "🕯️ I have kept what you gave me on other evenings. Say \"our evenings\".", "lamp": "🕯️ We could end it properly, one line from you and the lamp out. Say \"close the day with me\"."}
 EVENING = re.compile(r"\b(?:good night|night night|going to (?:bed|sleep)|off to bed|(?:what a|long|good|nice|full) (?:day|evening)|(?:the|my) day (?:is|was) (?:over|done|long|good|nice))\b", re.I)
@@ -39,7 +40,7 @@ BUSY = re.compile(r"\b(?:in a (?:hurry|rush|meeting)|(?:i am|i['’]?m|we are|we
 SERIOUS = re.compile(r"\b(?:hurts?|pain|sick|ill|illness|doctor|hospital|died|death|dead|funeral|cancer|dose|medicine|pills?|pregnant|bleeding|fever|emergency|police|lawyer|court|debts?|rent|fired|divorce|broke up|smell\w*|smoke|burn\w*|gas|danger\w*|poison\w*|scared|afraid|worried|lonely|crying|help me|war|abus\w+|depress\w+|anxi\w+)\b", re.I)
 OFF = re.compile(r"\W*(?:please )?(?:no more|no|stop(?: with)?(?: the| your)?|without) (?:tips|hints|game tips|ads|advertis\w+)(?: please| here)?\W*", re.I)
 ON = re.compile(r"\W*(?:please )?(?:more |give us |your |the )?(?:tips|hints)(?: again| on| back)?(?: please)?\W*", re.I)
-MEANS = {"about_the_fire": "fire", "about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_our_picture": "picture", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_fibs": "fibs", "about_the_poem": "poem", "about_the_bingo": "bingo", "about_the_holes": "holes", "about_today": "today", "about_twenty_questions": "twenty", "about_the_parcel": "parcel", "about_the_paper": "paper", "about_the_letter": "letter", "about_the_lost": "lost", "about_the_firsts": "firsts"}
+MEANS = {"about_the_fire": "fire", "about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_our_picture": "picture", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_fibs": "fibs", "about_the_poem": "poem", "about_the_bingo": "bingo", "about_the_holes": "holes", "about_today": "today", "about_twenty_questions": "twenty", "about_the_parcel": "parcel", "about_the_night": "night", "about_the_paper": "paper", "about_the_letter": "letter", "about_the_lost": "lost", "about_the_firsts": "firsts"}
 PRESSED = {"parcel": "parcel", "lost": "lost", "post": "paper", "fire": "fire", "tree": "tree", "gnome": "gnome", "island": "island", "canvas": "picture", "cross": "crosses", "poem": "poem", "fib": "fibs", "bingo": "bingo", "story": "story", "holes": "holes", "duel": "duel"}
 
 

@@ -143,6 +143,7 @@
 - On Discord, Sakura is gladder of the owner's friends: jealous only now and then, as a joke about herself, and never with a reproach. "Close the day with me" is a small evening habit in the private chat, and her voice messages read dates, ports, fancy letters and Nepali names properly.
 - On Discord, Sakura answers a little faster before she thinks, is jealous only once in a while in direct messages too, and hardly ever claims any more to have met somebody she has not. The guide sorts the games by how much time they take.
 - On Discord, friends unpack a parcel together, one layer and one clue a day, and "Sakura, shake the parcel, vm" lets them hear it. Sakura now also mentions the games that are hard to find, at most once a day and never to somebody who is sad or busy.
+- On Discord, "Sakura, keep watch tonight" gets you a small made-up report of the night in the morning, and with "vm" a few soft lines for falling asleep. Late new year wishes and "who was first today?" are understood, too.
 - What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
 - Answers from a repair guide are shorter, and "how do volcanoes erupt" reads the passage that explains it.
 - "I lent my drill to Bikash", "Who has my drill?" and "I called my mother today" work: a relative needs no name.

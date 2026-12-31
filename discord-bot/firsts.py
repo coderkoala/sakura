@@ -20,7 +20,7 @@ FIRSTS = {  # by what she knows it, and what she calls it. The first that fits c
     "question": (r"[^?]{8,300}\?\W*", "❓ first question"),
 }
 _KNOWN = {each: re.compile(words, re.I | re.S) for each, (words, _) in FIRSTS.items()}
-ASKED = re.compile(r"\W*(?:please )?(?:(?:show|read|tell)(?: me| us)? |what (?:are|were) |who (?:has|got|had|took) )?(?:(?:the|our|your|all) )*(?:(?:list|book) of (?:the |our )?)?firsts(?: (?:of|for|in) (?:the |this )?(?:new )?(?:year|\d{4}))?(?: so far)?(?: please)?\W*", re.I)
+ASKED = re.compile(r"\W*who (?:was|is|came) (?:the )?first(?: one)?(?: here| today| this year| in \d{4}| of the year)+\W*|\W*(?:please )?(?:(?:show|read|tell)(?: me| us)? |what (?:are|were) |who (?:has|got|had|took) )?(?:(?:the|our|your|all) )*(?:(?:list|book) of (?:the |our )?)?firsts(?: (?:of|for|in) (?:the |this )?(?:new )?(?:year|\d{4}))?(?: so far)?(?: please)?\W*", re.I)
 NOTED = "-# 📜 The {what} of {year}: {who}. I collect such firsts in January: \"Sakura, the firsts\""  # said once a year, the others only stand in the list
 EMPTY = "📜 No firsts yet: I collect them in January, when somebody calls me. The first laugh, the first complaint, the first good night …"
 

@@ -41,6 +41,7 @@ import jar
 import knocks
 import lamp
 import museum
+import night
 import parcel
 import play
 import poem
@@ -90,7 +91,7 @@ FINISHED = re.compile(r"(?:i )?(?:did it|did that|done|finished|already did)[.!]
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 _ALL = r"(?:sakura|again|once more|too|my (?:dear|love|friends?|flower)|everybody|everyone|all|you|guys|friends|folks|to (?:you|all|us|everybody|everyone)(?: all)?|from [\w' ]{1,30}|\d{4})"
-NEW_YEAR = re.compile(rf"\W*(?:(?:hey|hi|hello)\b\W*)?(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*\W*", re.I)
+NEW_YEAR = re.compile(rf"\W*(?:(?:hey|hi|hello)\b\W*)?(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*(?:\W+(?:(?:a (?:bit|little) |i am |i'm )?(?:late|belated)(?: but still| i know| again)?|better late than never|once more|anyway))?\W*", re.I)
 HAS_ENOUGH = ("```", "-# I remember", '"Sakura, ', "`/")  # an answer with one of these gets no tip below it: a program, a note, or the name of a game
 TREE_STANDS = 3600  # seconds in which somebody who waters the tree gets a line, and not the whole picture again
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
@@ -134,6 +135,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.breakfast: dict[tuple[int, int], dict[int, tuple[str, str]]] = Few()  # server and year -> who sits at the table on the first morning, and what they eat
         self.lost_things: dict[tuple[int, str], dict[int, tuple[int, str, str]]] = Few()  # server and day -> which of the three went back, to whom, and how it was lost
         self.canvas = canvas.Canvas(folder / "canvas.json")
+        self.nights = night.Nights(folder / "nights.json")
         self.parcels = parcel.Parcels(folder / "parcels.json")
         self.unpacks: dict[int, tuple[float, int]] = {}  # when the parcel was last spoken of in a channel, and the server
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
@@ -269,7 +271,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             if self.rush.is_slowed(message.author.id) or self.lately.is_held(message.author.id, time.time()):
                 return
             games = self.anywhere.together
-            await games.there_you_are(message) or await games.ask_kindly(message) or await self.postcard(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
+            await games.there_you_are(message) or await games.ask_kindly(message) or await self.postcard(message) or await self.tells_of_the_night(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
         except discord.Forbidden as exc:
             log.warning("I may not write there: %s", exc)
             await self.not_allowed(message)
@@ -406,6 +408,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_crosses,  # "noughts and crosses"
             self.about_the_fibs,  # "the hat of fibs"
             self.about_the_poem,  # "a poem for two", "read our poem"
+            self.about_the_night,  # "keep watch tonight", "how was the night?"
             self.about_the_parcel,  # "the parcel", "unwrap the parcel", "shake the parcel"
             self.about_the_lost,  # "lost and found", "it is so quiet here"
             self.about_today,  # "what are we celebrating today?"
@@ -785,7 +788,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.evenings, self.canvas, self.parcels, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.evenings, self.canvas, self.parcels, self.nights, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:

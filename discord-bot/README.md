@@ -80,6 +80,7 @@ Start with "Sakura, what now?": she picks one. Or say one of these, with her nam
 | "my excuse: the bus was a swan", "the excuse museum" | She hangs your best excuses on a wall |
 | "for the jar: we laughed all evening", "open the jar" | A jar of good moments, for "a grey day". "Take that out of the jar" removes your last one |
 | "year bingo", "my guess: it snows in April" | After four guesses each of you gets a card. "It happened: the snow" ticks it off for all, and three in a row win. A guess about somebody needs their tag and their yes. "Take back my guess" removes it |
+| "keep watch tonight", "how was the night?" | Say it before you go to bed, and with your first word in the morning you hear who came by. All of it is made up, and everybody who asked has the same night. With "vm" she says a few soft lines for falling asleep. In a private chat, too. She guards dreams and is no alarm clock |
 | "a letter from the future" | A letter from 31 December, made up from what you gave to the games. Promises and time capsules stay secret |
 | "the newspaper" | The Petal Post, weekly: headlines from the games, and lines that you hand in |
 | `/title` | "Cardiologist of the Deep", for what somebody did in the last day. One a week from each friend |
@@ -188,6 +189,7 @@ All of it lies in this folder as small files, which Git ignores. Only in memory,
 | `fibs.json` | which odd sentences had their turn in the hat of fibs. What you wrote and your points are only in memory | until all had their turn | nothing of anybody stands in it |
 | `poems.json` | the last poem of each channel: its lines, who wrote them, and who wants a bell | two weeks after the last line, or until the next poem begins there | the lines stay, without their name |
 | `canvas.json` | the stamps in our picture, and who wished for them. Not what they wrote | 30 days after the last wish | their wishes go |
+| `nights.json` | who has asked her to keep watch tonight, where and when | until a day after the next dawn | their night goes |
 | `parcels.json` | the parcel of each server: how many layers are off, and the guesses in the hat with their names | guesses: until the last layer is off. A parcel that nobody touches: three weeks | their guess goes |
 | `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server | their moments go |
 | `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins | their names go, the land stays |

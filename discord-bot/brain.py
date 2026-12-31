@@ -289,7 +289,8 @@ class Persona:
 def days(now: datetime) -> str:
     """Models count badly, so the week ahead is written out."""
     ahead = ", ".join(f"{each:%A} {each.day} {each:%B}" for each in (now + timedelta(days=number) for number in range(1, 8)))
-    return f"Today is {now:%A}, {now.day} {now:%B %Y}. Then come {ahead}."
+    first = " It is New Year's Day, the very first day of the year." if (now.month, now.day) == (1, 1) else ""
+    return f"Today is {now:%A}, {now.day} {now:%B %Y}.{first} Then come {ahead}."
 
 
 def clock(text: str) -> tuple[str, int] | None:

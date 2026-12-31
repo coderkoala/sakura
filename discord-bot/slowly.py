@@ -19,6 +19,7 @@ import island
 import jar
 import lamp
 import lost
+import night
 import parcel
 import play
 import poem
@@ -215,6 +216,51 @@ class Slowly:
         await self.reply(message, words, allowed_mentions=NOBODY)
         if aloud and (problem := await self.say(message, words)):
             await self.reply(message, f"-# {problem}")
+        return True
+
+    async def about_the_night(self, message: discord.Message) -> bool:
+        """ "Sakura, keep watch tonight", and in the morning "how was the night?". With "vm" she says a few soft lines, or reads her report."""
+        aloud, said = voice.wanted(self.without_me(message.content))
+        who, now = message.author, time.time()
+        place, name, mine = getattr(message.guild, "id", 0) or who.id, guard.name(who.display_name), who.id == self.settings.owner
+        called, read = discord.utils.escape_markdown(name), ""
+        if night.ASKED.fullmatch(said):
+            new = self.nights.watch(place, who.id, name, now)
+            down = self.is_no_time_for_games(message, said)  # then no jokes about biscuits
+            words = "I am here, and I stay up. You need not do anything now. 🏮" if down else play.pick(night.FOR_OWNER if mine else night.STARTS) if new else night.ALREADY
+            words, read = f"{words.format(who=called)}\n{night.ONLY_DREAMS}", play.pick(night.SONGS)
+        elif not night.REPORT.fullmatch(said):
+            return False
+        elif not (one := self.nights.mine(place, who.id)):
+            if play.RECAP.fullmatch(said) or mine and message.guild is None and not re.search(r"report|log|watch", said, re.I):
+                return False  # they ask what they have missed
+            words = night.NONE
+        elif not self.nights.is_over(place, who.id, now):
+            words = night.NOT_YET.format(who=called)
+        else:
+            words, read = self.night_report(place, who, bool(one))
+        await self.reply(message, words, allowed_mentions=NOBODY)
+        if aloud and read and (problem := await self.say(message, read)):
+            await self.reply(message, f"-# {problem}")
+        return True
+
+    def night_report(self, place: int, who: Any, asked: bool) -> tuple[str, str]:
+        """As it is written, and as it is read out."""
+        name, clean = guard.name(who.display_name), discord.utils.escape_markdown
+        told = self.nights.report(place, who.id, clean)
+        end = play.pick(night.OWNER_ENDS if who.id == self.settings.owner else night.ENDS)
+        words = "\n".join(["🏮 **The night report**", *("• " + re.sub(r"^(\d+:\d\d)[.]", r"**\1**", each) for each in told), end.format(who=clean(name))])
+        return words + ("" if asked else "\n-# \"The night report, vm\", and I read it to you."), " … ".join(["The night report.", *told, end.format(who=name)])
+
+    async def tells_of_the_night(self, message: discord.Message) -> bool:
+        """The first word of somebody for whom she kept watch: after her answer comes the report, once. Not into something sad or serious."""
+        who, now = message.author, datetime.now()
+        place = getattr(message.guild, "id", 0) or who.id
+        if not self.nights.is_waited_for(place, who.id, now) or self.focus is not None or self.is_no_time_for_games(message, message.content) or not await self.is_for_me(message):
+            return False
+        if not self.nights.is_waited_for(place, who.id, now):  # they wrote twice, and the other message was faster
+            return False
+        await self.reply(message, self.night_report(place, who, False)[0], allowed_mentions=NOBODY)
         return True
 
     async def about_the_parcel(self, message: discord.Message) -> bool:

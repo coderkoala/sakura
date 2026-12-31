@@ -810,6 +810,7 @@ class Talking:
             f"our island, with {found} of {island.WIDE * island.HIGH - 1} fields on the map: \"the island\"" if 0 < (found := len(self.island.at(place)["fields"]) - 1) < island.WIDE * island.HIGH - 1 else "",
             f"our picture, with {wishes} of {canvas.MOST} wishes: \"our picture\"" if 0 < wishes < canvas.MOST else "",
             f"a story without an end, {lines} {'line' if lines == 1 else 'lines'} so far: `/story`" if lines else "",
+            "the word of the year, which wants words and votes until 7 January: \"the word of the year\"" if (day := datetime.now()).month == 1 and day.day < 7 and self.january.at(place)["words"] else "",
             f"a parcel with {parcel.LAYERS - len(box['days'])} layers of paper: \"the parcel\"" if (box := self.parcels.at(place)) and not box["done"] and box["days"] else "",
             "a poem that wants its next line: \"a poem for two\"" if verse and verse["lines"] and not verse["done"] else "",
             "a board with petals and leaves: \"noughts and crosses\"" if board and board["moves"] else "",
