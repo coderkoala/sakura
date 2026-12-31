@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "Is my server at 192.168.1.20 reachable?" asks a computer in your own network whether it is there, and says what it offers (`network.reach`). Nothing out on the internet is asked.
+- "I did 20 push-ups" is counted, as are pull-ups, sit-ups, squats and others; "how many push-ups did I do this week?" gives the sum.
+- What uses the most memory has its name, also when the file of the program is only called after its version.
 - "What did I do yesterday?" and "what did I work on this week?" find your commits in every project in your code folders, not only in repositories you named.
 - "What do I have uncommitted?", "are there any TODOs in the code?" and "where is total used?" are read without a shell command and without a yes (`repos.look`).
 - "What does the log say?" and "why can the app not connect?" look at the newest log of the project you stand in.

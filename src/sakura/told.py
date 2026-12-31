@@ -120,6 +120,23 @@ EXAMPLE = {"Run": "I ran five kilometres", "Walk": "I walked three kilometres", 
 _WAY = {"ran": "Run", "run": "Run", "walked": "Walk", "walk": "Walk", "swam": "Swim", "swum": "Swim", "swim": "Swim"}
 
 
+_MOVES = r"push[- ]?ups?|press[- ]?ups?|pull[- ]?ups?|sit[- ]?ups?|squats?|burpees?|lunges?|crunch(?:es)?|jumping jacks?"
+_DID = Pattern(rf"i(?:'ve| have)? (?:just |already )?(?:did|done|made|managed) {_COUNT} (?P<did>{_MOVES})(?: today| this morning| this evening| just now)?")
+_HOW_MANY_MOVES = Pattern(rf"how many (?P<what>{_MOVES}) (?:did i do|have i done|did i manage)(?: so far)?(?: (?P<when>today|this week|this month))?")
+
+
+def move(said: str) -> str:
+    """The name of an exercise, one way for each way to write it: "pushups" is "push-up"."""
+    one = "crunch" if said.startswith("crunch") else said.removesuffix("s")
+    return re.sub(r"^(push|press|pull|sit)[- ]?up$", r"\1-up", one)
+
+
+def moves_done(text: str) -> tuple[str, str] | None:
+    """Which exercise is asked for, and since when."""
+    match = _HOW_MANY_MOVES.fullmatch(_plain(text).rstrip("?"))
+    return (move(match["what"]), match["when"] or "today") if match else None
+
+
 def counted(text: str) -> tuple[str, float, str] | None:
     """What, how much, and in what: "I drank two glasses of water", "I ran five kilometres"."""
     plain = _plain(text)
@@ -128,6 +145,9 @@ def counted(text: str) -> tuple[str, float, str] | None:
         return ("Steps", float(count), "step") if (count := int(steps) if steps.isdigit() else number(steps)) else None
     if match := _DRANK.fullmatch(plain):
         what, unit = match["what"].capitalize(), match["unit"]
+    elif match := _DID.fullmatch(plain):
+        unit = move(match["did"])
+        what = units(2, unit).split(" ", 1)[1].capitalize()
     elif match := next(filter(None, (says.fullmatch(plain) for says in _MOVED)), None):
         what, unit = _WAY.get(match["did"], "Cycling"), "kilometre"
     else:
@@ -146,7 +166,7 @@ def how_much(text: str) -> str | None:
 
 
 def units(count: float, unit: str) -> str:
-    return f"{count:g} {unit}{'' if count == 1 else 'es' if unit == 'glass' else 's'}"
+    return f"{count:g} {unit}{'' if count == 1 else 'es' if unit in ('glass', 'crunch') else 's'}"
 
 
 MY_NAME = "The user's name is "  # how the note begins that keeps it

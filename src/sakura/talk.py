@@ -1885,6 +1885,8 @@ class Talk:
             return f"I know, {name.split()[0]}."
         if told.asks_own_name(text) and (name := own_name(self.app)):
             return f"Your name is {name}."
+        if asked_for := told.moves_done(text):
+            return self._moves_done(*asked_for)
         if (what := told.how_much(text)) and (kept := self._measure(what)):
             return self._sum(what, kept)
         if phrase := phrases.asked(text):
@@ -1957,7 +1959,7 @@ class Talk:
     def _counted(self, what: str, count: float, unit: str) -> str | None:
         kept = self._measure(what)
         done = self._now("records.log", {"what": str(kept["id"]) if kept else what, "value": f"{count:g}", "note": unit, **({} if kept else {"kind": "measure"})}, "")
-        return done if done != "" else f"Noted: {told.units(count, unit)}{' of ' + what.lower() if unit not in ('kilometre', 'step') else ''}. {self._sum(what, self._measure(what))}"
+        return done if done != "" else f"Noted: {told.units(count, unit)}{' of ' + what.lower() if unit not in ('kilometre', 'step', what.lower().removesuffix('s'), 'crunch') else ''}. {self._sum(what, self._measure(what))}"
 
     def _chore(self, what: str) -> dict[str, Any] | None:
         kept = [each for each in self.app.records.list("routine") if not each["closed_at"]]
@@ -2005,6 +2007,14 @@ class Talk:
         first, last = asked.window(when, date.today())
         days = {each["on_date"] for each in self.app.records.log_of(kept["id"]) if first.isoformat() <= each["on_date"] <= last.isoformat()}
         return f"{kept['title']}: on {len(days)} day{'' if len(days) == 1 else 's'} {when}."
+
+    def _moves_done(self, unit: str, when: str) -> str:
+        many = told.units(2, unit).split(" ", 1)[1]
+        kept, today = self._measure(many.capitalize()), city_today()
+        first = {"today": today, "this week": today - timedelta(days=today.weekday())}.get(when, today.replace(day=1))
+        rows = [each for each in self.app.records.log_of(kept["id"]) if each["on_date"] >= first.isoformat() and each["value"]] if kept else []
+        days = len({each["on_date"] for each in rows})
+        return f"{told.units(sum(each['value'] for each in rows), unit)} {when}{f', on {days} days' if days > 1 else ''}." if rows else f"No {many} are noted {'for today' if when == 'today' else when}. Say: I did 20 {many}."
 
     def _sum(self, what: str, kept: dict[str, Any] | None) -> str:
         today = [each for each in self.app.records.log_of(kept["id"]) if each["on_date"] == city_today().isoformat() and each["value"]] if kept else []

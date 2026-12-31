@@ -15,11 +15,19 @@ def by_process(ctx, what: str) -> dict[str, str]:
     return {row[0]: row[1].strip() for row in rows if len(row) == 2}
 
 
+def called(file: str) -> str:
+    """The name of a program file. One that is only a version, as in ~/.local/share/tool/versions/2.1.3, is named after its folder."""
+    parts = [each for each in file.split("/") if each]
+    while len(parts) > 1 and (re.fullmatch(r"v?\d[\d.]*", parts[-1]) or parts[-1] in ("versions", "releases", "current")):
+        parts.pop()
+    return parts[-1] if parts else "-"
+
+
 def names(ctx) -> dict[str, str]:
     """The program behind every process. Its file says more than its name: "Isolated Web Co" is firefox."""
     found = by_process(ctx, "comm")
     for process, file in by_process(ctx, "exe").items():
-        program = file.removesuffix(" (deleted)").rpartition("/")[2]
+        program = called(file.removesuffix(" (deleted)"))
         if process in found and program != "-" and (not SCRIPTS.fullmatch(program) or found[process] == "MainThread"):
             found[process] = program
     return found

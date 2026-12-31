@@ -3,10 +3,12 @@
 Everything here reads. The one thing it keeps is a small reading (disks, temperature, failed services), so that there is something to compare.
 """
 
+import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -149,6 +151,47 @@ def network(ctx: Any, *, look: bool = False) -> dict[str, Any]:
         except ValueError:
             peers = []
     return {"where": where, "router": router, "router_answers": answers, "names": names, "online": online, "peers": sorted(peers, key=lambda each: each["name"])[:50]}
+
+
+PORTS = {22: "SSH", 80: "a web page", 443: "a secure web page", 445: "shared files", 631: "printing"}  # what tells that a computer is there, when it does not answer a ping
+A_HOST = r"[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,250}[A-Za-z0-9])?"
+SHARED = ipaddress.ip_network("100.64.0.0/10")  # where Tailscale has its addresses
+
+
+def reach(ctx: Any, given: dict[str, Any]) -> dict[str, Any]:
+    """Whether another computer of the owner's own network answers. Nothing out on the internet is knocked at."""
+    host, port = given["host"], given.get("port")
+    try:
+        found = sorted({each[4][0].partition("%")[0] for each in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}, key=lambda each: (":" in each, each))
+    except (OSError, UnicodeError):
+        return {"host": host, "address": None, "answers": False, "open": [], "asked": port}
+    addresses = [ipaddress.ip_address(each) for each in found]
+    if any(each.is_multicast or each.is_unspecified or not (each.is_private or each.is_link_local or each.version == 4 and each in SHARED) for each in addresses):
+        raise CapabilityError(f"{host} is not in your own network. I knock only at computers at home; for a website, open it or ask me to look it up")
+    address, there, refused = found[0], [], False
+    for each in [port] if port else PORTS:
+        try:
+            with socket.create_connection((address, each), timeout=1.0):
+                there.append(each)
+        except ConnectionRefusedError:
+            refused = True  # a refusal is an answer too
+        except OSError:
+            continue
+    ping = _ask(ctx, "ping", "-c", "1", "-W", "1", address) is not None
+    return {"host": host, "address": address, "answers": ping or refused or bool(there), "open": there, "asked": port}
+
+
+def reach_lines(output: dict[str, Any]) -> list[str]:
+    host, port = output["host"], output["asked"]
+    if output["address"] is None:
+        return [f"No computer called {host} is known in this network. Its address, such as 192.168.1.20, works too."]
+    named = host if host == output["address"] else f"{host} ({output['address']})"
+    if not output["answers"]:
+        return [f"{named} does not answer. It may be off, asleep, in another network, or it hides behind a firewall."]
+    if port:
+        return [f"{named} answers, and something listens on port {port}." if output["open"] else f"{named} is there, but nothing answers on port {port}."]
+    offers = [f"{PORTS[each]} ({each})" for each in output["open"]]
+    return [f"Yes, {named} answers." + (f" It offers {', '.join(offers)}." if offers else " None of the usual services is open on it.")]
 
 
 def updates(ctx: Any) -> dict[str, Any]:
@@ -347,6 +390,12 @@ def machine_capabilities() -> list[Capability]:
         make("network.trouble", "Where a network problem is: connection, router, names or provider.", network, network_lines, ("where", "router", "names", "online"),
              (("why is the internet not working", {}), ("what is wrong with my internet", {}), ("is it the router or the provider", {})), ("network problem", "dns"),
              "look at the connection and ping the router"),
+        Capability(id="network.reach", description="Whether another computer or device in the user's own network answers, by its name or address: a home server, a printer, a Raspberry Pi. Also whether one port is open on it. Never guess an address: that of the router comes from network.trouble.",
+                   args={"host": ArgSpec("str", "its name or address, such as 192.168.1.20 or nas.local", required=True, max_length=253, pattern=A_HOST), "port": ArgSpec("int", "one port, when it was named", min_value=1, max_value=65535)},
+                   risk=frozenset({"read"}), permission="ask a computer in your own network whether it is there", idempotency="read-only; safe to retry", rollback="none needed (read-only)", run_fn=reach,
+                   verify_fn=lambda ctx, given, output: VerificationResult(output["host"] == given["host"], "it was asked"), answer_fn=lambda ctx, given, output: reach_lines(output), timeout_s=30.0, on_shelf=True,
+                   phrases=("is my server reachable", "is the server up", "ping", "is my printer on", "is the pi online"), log_fn=_quiet,
+                   preview_fn=lambda given, ctx: {"mutates": False, "effect": f"ask {given['host']} whether it is there"}),
         make("packages.updates", "Waiting updates, security ones among them, and whether a restart is needed.", updates, update_lines, ("waiting", "restart", "up_days"),
              (("are there updates", {}), ("do I have to restart this computer", {}), ("does this computer need a restart", {})), ("security updates",)),
         make("tidy.leftovers", "What takes room on this computer and can go: caches, trash, logs.", lambda ctx: {"items": leftovers(ctx, Path.home()), "conflicts": conflicts(Path.home())}, clean_lines,

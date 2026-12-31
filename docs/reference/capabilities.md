@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 280 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 281 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -293,6 +293,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `network.reach` | Whether another computer or device in the user's own network answers, by its name or address: a home server, a printer, a Raspberry Pi. Also whether one port is open on it. Never guess an address: that of the router comes from network.trouble. | `host`\*, `port` | read | no |
 | `network.status` | Show whether this computer is online, its network connections and its addresses |  | read | no |
 | `network.trouble` | Where a network problem is: connection, router, names or provider. |  | read | no |
 

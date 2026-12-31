@@ -121,6 +121,15 @@ class KeptTests(Spoken):
         self.talking.answer("I paid the water bill.")
         self.assertEqual(self.session.asked, ["I paid the water bill."])
 
+    def test_exercises_are_counted(self):
+        self.assertEqual(self.talking.answer("I did 20 push-ups."), "Noted: 20 push-ups. 20 push-ups today.")
+        self.assertEqual(self.talking.answer("I've done ten pushups"), "Noted: 10 push-ups. 30 push-ups today.")
+        self.assertEqual(self.talking.answer("How many push-ups did I do this week?"), "30 push-ups this week.")
+        self.assertEqual(self.talking.answer("How many push ups have I done today?"), "30 push-ups today.")
+        self.assertIn("No squats are noted", self.talking.answer("how many squats did I do this month"))
+        for text in ("I did 20 minutes", "I did two things", "I did push-ups", "how many squats are good for me"):
+            self.assertEqual((told.counted(text), told.moves_done(text)), (None, None), text)
+
     def test_what_is_counted(self):
         self.assertEqual(self.talking.answer("I drank two glasses of water."), "Noted: 2 glasses of water. 2 glasses today.")
         self.assertIn("3 glasses today", self.talking.answer("I had another glass of water."))

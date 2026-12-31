@@ -32,6 +32,41 @@ class ForecastTests(unittest.TestCase):
         self.assertIsNone(machine.full_in([reading(days, 9 - days) for days in (6, 3, 0)], "/other", GB, NOW))
 
 
+class ReachTests(unittest.TestCase):
+    def ask(self, address, open_ports=(), refused=(), ping=False, **given):
+        def connect(where, timeout):
+            if where[1] in open_ports:
+                return mock.MagicMock()
+            raise ConnectionRefusedError() if where[1] in refused else TimeoutError()
+        with mock.patch.object(machine.socket, "getaddrinfo", return_value=[(0, 0, 0, "", (address, 0))]), \
+                mock.patch.object(machine.socket, "create_connection", side_effect=connect) as knocked, mock.patch.object(machine, "_ask", return_value="ok" if ping else None):
+            try:
+                return " ".join(machine.reach_lines(machine.reach(None, given)))
+            finally:
+                self.knocked = knocked.call_count
+
+    def test_a_computer_at_home(self):
+        self.assertEqual(self.ask("192.168.1.20", open_ports=(22, 443), host="nas"), "Yes, nas (192.168.1.20) answers. It offers SSH (22), a secure web page (443).")
+        self.assertIn("does not answer", self.ask("192.168.1.20", host="192.168.1.20"))
+        self.assertIn("answers.", self.ask("100.100.1.2", refused=(22,), host="pi"))
+        self.assertEqual(self.ask("192.168.1.20", refused=(5432,), host="nas", port=5432), "nas (192.168.1.20) is there, but nothing answers on port 5432.")
+
+    def test_nobody_outside_is_knocked_at(self):
+        for address in ("8.8.8.8", "2606:4700::1111", "224.0.0.1", "0.0.0.0"):
+            with self.assertRaises(CapabilityError, msg=address):
+                self.ask(address, host="somewhere.example")
+            self.assertEqual(self.knocked, 0)
+
+    def test_an_unknown_name(self):
+        with mock.patch.object(machine.socket, "getaddrinfo", side_effect=OSError()):
+            self.assertIn("No computer called nas", machine.reach_lines(machine.reach(None, {"host": "nas"}))[0])
+
+    def test_a_program_that_is_only_a_version(self):
+        from sakura.library.programs import called
+        for file, name in (("/home/u/.local/share/tool/versions/2.1.3", "tool"), ("/usr/bin/php8.5", "php8.5"), ("/opt/v2/node", "node"), ("-", "-"), ("/7", "7")):
+            self.assertEqual(called(file), name)
+
+
 class MachineCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
