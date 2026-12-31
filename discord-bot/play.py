@@ -6,7 +6,7 @@ import random
 import re
 import time
 from collections import deque
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -521,6 +521,11 @@ class Day:
     def turn(self, place: int, when: str, now: float) -> None:
         self.turned = {**{each: one for each, one in self.turned.items() if now - one[1] < 8 * self.LASTS}, str(place): [when, now]}
         self.keep()
+
+    def greeted(self, owner: int, now: datetime) -> bool:
+        """Whether the owner and she have wished each other a happy new year already. It stands with the pages of the year, under the owner's number."""
+        when, at = self.turned.get(str(owner), ("", 0.0))
+        return when == "greeted" and datetime.fromtimestamp(at).year == now.year
 
     def guard(self, door: list[Any] | None) -> None:
         self.door = door

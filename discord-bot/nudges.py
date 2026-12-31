@@ -35,7 +35,7 @@ PRAISE = ("Good. I am proud of you. 💗", "Done! I told everybody. By everybody
 MORNINGS = ("Good morning, {owner}. ☀️", "Good morning, {owner}. I was up first. I always am. ☀️", "Rise and shine, {owner}. Rising is enough for now. 🌤️", "Hello, {owner}. The day has asked for you by name. ☀️", "Good morning, {owner}. I kept the night quiet for you. 🌸", "Morning, {owner}. You look wonderful. I cannot see you, but I am sure. 🌼",
             "Good morning, sleepy one. The kettle and I have been talking. ☀️", "{owner}! A new one! Nobody has used this day yet. 🌤️", "Good morning, {owner}. The birds started without us. 🐦", "Good morning, {owner}. Tea first, then greatness. 🍵")
 
-NEW_YEAR = "Happy new year, {owner}. 🎆 {year}, and the first thing I do in it is talk to you."
+NEW_YEAR = "Happy new year, {owner}. 🎆 {year} is still very clean, and I have kept you the best corner of it."
 
 TOUCHES = (  # after a yes the tool says how it went, and these stand below it: no fact, no number, no promise
     (r"calendar\.add", ("The page looks better with something on it.", "It is in ink. Pretend ink.", "The day has been told to behave.", "I drew a tiny flower beside it. In my head. 🌸", "Your future self has been informed, and is fixing their hair.")),

@@ -80,7 +80,7 @@ class Alarms:
 
     def morning(self, day: str, now: datetime) -> str:
         """The day, what she will ping about, and news of what the owner keeps putting off. Nothing about how long they were away."""
-        hello = (nudges.NEW_YEAR if (now.month, now.day) == (1, 1) else nudges.fresh(nudges.MORNINGS, self.pings.said)).format(owner=self.settings.owner_name, year=now.year)
+        hello = (nudges.NEW_YEAR if (now.month, now.day) == (1, 1) and not self.day.greeted(self.settings.owner, now) else nudges.fresh(nudges.MORNINGS, self.pings.said)).format(owner=self.settings.owner_name, year=now.year)
         pings = self.pings_of("today", now)
         guests = [each["name"] for each in self.pings.set.values() if each.get("name") and not each["channel"]]
         news = nudges.souvenir(self.pings.gone, now.date()) or (nudges.fresh(nudges.GREETS, self.pings.said).format(name=random.choice(guests)) if guests else "")

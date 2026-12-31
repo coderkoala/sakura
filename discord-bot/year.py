@@ -2,28 +2,84 @@
 
 import random
 import re
+import unicodedata
 from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, available_timezones
 
 import bingo
+import guard
 import january
 import play
 from brain import Kept
 
 MOST_WISHES, LONGEST = 10, 120
-HUNG = ("It hangs well. I will show it to you again on 31 December. 🎐", "Up it goes, on the side with the morning sun. On 31 December I show it to you again. 🎐", "I tied it with a double knot. We look at it together on 31 December. 🎐", "It is swinging already. On 31 December I take it down and ask how it went. 🎐", "The branch bowed a little. It is a good one. I show it to you again on 31 December. 🎐")
+HUNG = ("It hangs well. I will show it to you again on 31 December {year}. 🎐", "Up it goes, on the side with the morning sun. On 31 December {year} I show it to you again. 🎐", "I tied it with a double knot. We look at it together on 31 December {year}. 🎐", "It is swinging already. On 31 December {year} I take it down and ask how it went. 🎐", "The branch bowed a little. It is a good one. I show it to you again on 31 December {year}. 🎐")
 ASHES = ("It put up no fight at all. 🔥", "Gone. It burned with a very small, very satisfying pop. 🔥", "Ash. The new year will not recognise it. 🔥", "That one crackled. It knew. 🔥", "Burned, and I swept the floor after it. 🧹")
 
 
 def sound(place: str, one: dict[str, Any]) -> bool:
-    return bool(int(place)) and all(int(year) and many > 0 for year, many in one["burned"].items()) and all(int(year) and all(int(who) and each["name"] and each["text"] for who, each in wishes.items()) for year, wishes in one["wishes"].items())
+    return bool(int(place)) and all(int(year) and many > 0 for year, many in one["burned"].items()) and all(int(year) and all(int(who) and each["name"] and each["text"] for who, each in wishes.items()) for year, wishes in one["wishes"].items()) and all(int(year) and all(isinstance(each, int) for each in drew) for year, drew in one.get("slips", {}).items())
+
+
+NOTHING = "I turned the paper over twice, and there was nothing on it. 🌸"
+TOO_LONG = f"That is longer than the branch: {{many}} letters, and {LONGEST} fit. The short ones swing better anyway. 🌸"
+NO_LINKS = "No links and no bells in here, please, only words. 🌸"
+NO_TAGS = "Without a tag, please: say it for yourself, or for all of us. 🌸"
+A_WORD = "Put a word or two with it, please. In a year nobody remembers what that one meant. 🌸"
+OF_THEM = "That one is about somebody else, and all of them can read it. Have you got one for yourself, or for all of us? 🌸"
+YOUR_OWN = "A promise only works for yourself. What others do is theirs to promise. 🌸"
+KINDER = "A promise to yourself may be as kind as you are to the others. Try it once more, softer. 🌸"
+
+
+def plain(text: str) -> str:
+    """Without what nobody can see. An empty string when nothing is left."""
+    text = " ".join("".join(each for each in text if each.isspace() or each in "\u200c\u200d" or unicodedata.category(each) not in ("Cc", "Cf", "Cn", "Co", "Cs")).split())
+    return text if re.search(r"[^\s\u200c\u200d\ufe0e\ufe0f\u2800\u3164\u115f\u1160]", text) else ""
+
+
+def why_not(text: str, names: Any = ()) -> str:
+    """Why a wish or a promise is not taken as it stands, or nothing. `text` is plain already, `names` are those of the others."""
+    if not text:
+        return NOTHING
+    if len(text) > LONGEST:
+        return TOO_LONG.format(many=len(text))
+    if re.search(r"https?:|www\.|discord\.gg|\]\(|@(?:everyone|here)\b|<[#@]&|<#", text, re.I):
+        return NO_LINKS
+    if re.search(r"<@!?\d+>", text):
+        return NO_TAGS
+    if not any(each.isalpha() for each in text):
+        return A_WORD
+    return OF_THEM if named(text, names) and (bingo.SORE.search(text) or january.TENDER.search(text) or play.TOUCHY.search(text)) else ""
+
+
+def why_no_promise(text: str, names: Any = ()) -> str:
+    """The same for a promise, which is about nobody but the one who makes it."""
+    if why := why_not(text):
+        return why
+    others = "|".join(re.escape(each) for each in names if len(each) > 1)
+    if re.match(r"\W*(?:he|she|they|you|everybody|everyone|somebody)\b", text, re.I) and not guard.is_mean(text) or others and re.match(rf"\W*(?:{others})(?!\w)", text, re.I):
+        return YOUR_OWN
+    return KINDER if guard.is_mean(text) else ""
+
+
+def named(text: str, names: Any) -> bool:
+    return any(len(each) > 1 and re.search(rf"(?<!\w){re.escape(each)}(?!\w)", text, re.I) for each in names)
+
+
+def quoted(text: str) -> str:
+    """So that stars, bars and ticks in a wish do not change the page."""
+    return re.sub(r"([\\*_~`|\[\]])", r"\\\1", text)
 
 
 WAVE = (("Kiritimati", 14), ("Auckland", 13), ("Sydney", 11), ("Tokyo", 9), ("Manila", 8), ("Bangkok", 7), ("Dhaka", 6), ("Kathmandu", 5.75), ("Delhi", 5.5), ("Karachi", 5), ("Dubai", 4), ("Nairobi", 3), ("Cairo", 2), ("Berlin", 1), ("London", 0), ("Praia", -1),
         ("Rio", -3), ("Halifax", -4), ("New York", -5), ("Chicago", -6), ("Denver", -7), ("Los Angeles", -8), ("Anchorage", -9), ("Honolulu", -10), ("Pago Pago", -11))  # hours ahead of London at midnight of the new year
 LAST = -12  # an island where nobody lives, but the year ends there too
 GREETED = 1800  # seconds after the page of the year in which a greeting gets a line and not the whole page again
+AHEAD = ("And to you, {who}! Where you are it may be here already. Ours comes <t:{at}:R>. 🎆", "Happy new year, {who}, if yours has begun. Ours is still in the hall, taking off its coat. <t:{at}:R>", "To you too, {who}. Some of the world has it already, and we get it <t:{at}:R>. 🎈", "And a good one to you, {who}! Tell me how it is, if you have it already. Ours comes <t:{at}:R>. 🌸", "Thank you, {who}! Half the planet is dancing, and here I count: <t:{at}:R>. 🎉")
+WRONG = "{said}? I have looked at the confetti twice, {who}, and it says {year}. Happy {year}! 🎆"
+AGAIN = ("And once more to you, {who}. 💗 It has not worn off.", "Again? Gladly, {who}. 💗 Happy new year.", "I heard you the first time, {who}, and I like it better each time. 💗")
+THERE = ("There you are, {who}. 💗 Now {year} has really begun. Happy new year.", "Happy new year, {who}. 💗 I have been holding that since the fireworks, and it was getting heavy.", "Oh, and happy new year, {who}. 🎆 I have said it to the tree already, but that was only practice.")  # to the owner, once, when they call her for the first time in the year with something else
 NOT_YET = ("Soon, {who}! I have ironed the confetti. <t:{at}:R>", "Not yet, {who}! <t:{at}:R>. I am holding the confetti with both hands.", "Patience, {who}. The new year is putting on its shoes. <t:{at}:R>", "You are early, {who}, and that is the best kind of guest. <t:{at}:R> 🎆", "To you too, {who}. The old one can still hear us, so softly. <t:{at}:R>")
 HAPPY = ("Happy new year, {who}! 🎈 So far nobody has spilled anything on it.", "And a good {year} to you, {who}! 🌸 I have kept the corner piece for you.", "Thank you, {who}, and the same to you, with extra petals. 🌸", "Happy new year, {who}! 🥂 You look exactly as good as last year.", "Happy {year}, {who}! 🎆 I saved you a dance and a very small sausage roll.", "And to you, {who}! 🎉 May your battery be full and your meetings be short.", "Happy new year, {who}! 🌸 I have only known this year for a moment, and you are in it already.", "{who}! 🥂 Clink. That was my glass. It is imaginary, but it is expensive.")
 LATE = ("Happy new year, {who}! It is the {day}, and the year still has that new smell. 🌸", "Thank you, {who}, and to you! By the {day} it is slightly used, but in good condition. 🎉", "Happy new year, {who}! On the {day} it still counts. After that I ask for a reason. 🌸", "And to you, {who}! The confetti is swept up, but I kept a handful. 🎉", "Happy new year, {who}. Fashionably late, like all the best guests. 🌸")
@@ -125,7 +181,7 @@ class Turns(Kept):
         return self.kept.get(str(place), {"burned": {}, "wishes": {}})
 
     def keep(self, place: int, one: dict[str, Any], now: datetime) -> None:
-        fresh = {name: {year: each for year, each in one[name].items() if int(year) >= new_one(now) - 1} for name in ("burned", "wishes")}
+        fresh = {name: {year: each for year, each in one.get(name, {}).items() if int(year) >= new_one(now) - 1} for name in ("burned", "wishes", "slips")}
         self.write({**self.kept, str(place): fresh})
 
     def burn(self, place: int, now: datetime) -> None:
@@ -141,15 +197,33 @@ class Turns(Kept):
         self.keep(place, {**one, "wishes": {**one["wishes"], year: {**wishes, str(who): {"name": name[:40] or "?", "text": " ".join(text.split())[:LONGEST]}}}}, now)
         return True
 
-    def leave(self, who: int) -> None:
+    def drew(self, place: int, now: datetime, who: int) -> tuple[int, bool]:
+        """How many have drawn a slip here, and whether this one is new. Kept is only who it was: what stands on a slip can be worked out again."""
+        one, year = self.at(place), str(new_one(now))
+        there = one.get("slips", {}).get(year, [])
+        if who in there or len(there) >= MOST_SLIPS:
+            return len(there), False
+        self.keep(place, {**one, "slips": {**one.get("slips", {}), year: [*there, who]}}, now)
+        return len(there) + 1, True
+
+    def unwish(self, who: int) -> bool:
+        """Takes their wishes out of every tree. Whether there was one."""
         new = {place: {**one, "wishes": {year: {each: wish for each, wish in wishes.items() if each != str(who)} for year, wishes in one["wishes"].items()}} for place, one in self.kept.items()}
+        if new == self.kept:
+            return False
+        self.write(new)
+        return True
+
+    def leave(self, who: int) -> None:
+        """Their wishes go. That somebody drew a slip stays, without who."""
+        new = {place: {**one, "wishes": {year: {each: wish for each, wish in wishes.items() if each != str(who)} for year, wishes in one["wishes"].items()}, **({"slips": {year: [0 if each == who else each for each in drew] for year, drew in one["slips"].items()}} if "slips" in one else {})} for place, one in self.kept.items()}
         if new != self.kept:
             self.write(new)
 
     def show(self, place: int, now: datetime, tree: dict[str, Any]) -> str:
         """The page of today, or nothing on most other days."""
         one, when, year = self.at(place), phase(now.date()), new_one(now)
-        old, new = ("".join(f"\n🎐 <@{who}>: {each['text']}" for who, each in one["wishes"].get(str(each_year), {}).items()) for each_year in (year - 1, year))
+        old, new = ("".join(f"\n🎐 <@{who}>: {quoted(each['text'])}" for who, each in one["wishes"].get(str(each_year), {}).items()) for each_year in (year - 1, year))
         many = one["burned"].get(str(year - 1), 0)
         things = f"{many} thing{'' if many == 1 else 's'}"
         if when == "last":
@@ -160,8 +234,40 @@ class Turns(Kept):
             return f"🎆 **The last day of {year - 1}.** Midnight is <t:{int(datetime(year, 1, 1).timestamp())}:R>.{wave(now)}{grown}{wished}\n\nWhat shall stay in the old year? I burn it, and nobody reads it.{fire}{early}"
         if when == "first":
             left = f" {things} stayed behind in the fire. I checked, nothing followed us." if many else ""
-            return f"🌅 **Happy {year}!**{left}{wave(now)}\n\nWhat do you wish for? Everybody here can read it, and I show it again on 31 December.{new}"
+            return f"🌅 **Happy {year}!**{left}{wave(now)}\n\nWhat do you wish for? Everybody here can read it, and I show it again on 31 December {year}.{new}"
         return ""
+
+
+# New Year's Day: a slip for everybody, and each uncovers a piece of what the year holds for all of them
+
+MOST_SLIPS = 200
+SLIP = re.compile(r"\W*(?:please )?(?:(?:can|may|could) i (?:have|draw|get) |(?:draw|give|show|get|read|pull)(?: me| us)? |i (?:want|draw|pull|take)(?: to draw)? )?(?:a |my |the |another |one )?(?:slip|(?P<new>new year['’]?s? (?:slip|fortune)|omikuji|slip (?:for|of) (?:the |this )?(?:new )?year))(?: from the tree)?(?: please)?\W*", re.I)
+LUCK = ("Great luck", "Great luck, slightly bent", "Good luck with a hole in it, for ventilation", "Middling luck, but it is house-trained", "Small luck that has eaten well", "Luck later. It is on the bus", "Upside-down luck. Turn the page")
+WITH = ("lost spoons", "the second sock", "queues", "rain, but only the sideways kind", "strangers' dogs", "jokes that nobody planned", "bread", "window seats", "songs in a language you do not speak", "the last piece")
+BEWARE = ("advice from geese", "chairs that look comfortable", "the word “quickly”", "a very polite pigeon", "drawers that nobody has opened since spring", "tea that is still too hot", "stairs that pretend to be one more", "anybody who says “trust me” to a cake")
+ABOUT = (("a hedgehog", "the postman of our dreams", "Bertil the gnome", "a retired pirate", "the smallest cloud", "a goose with a plan"), ("opens a tea house", "learns to waltz", "finds the lost spoon", "writes a very long letter", "wins a race against a snail", "invents a new kind of Tuesday"), ("behind the moon", "under our tree", "in the wrong bus", "on a roof with a view", "next to the biscuits", "in the middle of the island"), ("on a day without a name", "in the week of the big umbrella", "shortly after breakfast", "when nobody is looking", "at the first thunder of the summer"), ("and we are all invited", "and nobody can stop laughing", "and I get the first dance", "and there is cake for everybody", "and it is the best thing that ever happened to a Wednesday"))
+SLIPS_CLOSED = "The slips hang in the tree on New Year's Day only. The next ones come on 1 January {year}. 🎋"
+
+
+def can_draw(now: datetime) -> bool:
+    """As long as it is 1 January somewhere."""
+    return bool(phase(now.date())) and midnight(new_one(now), WAVE[0][1]) <= now.timestamp() < midnight(new_one(now), LAST) + 86400
+
+
+def slip(place: int, who: int, year: int) -> str:
+    """The same one for the same person all day: the tree does not bargain."""
+    draw = random.Random(f"{place}:{who}:{year}")
+    return f"**{draw.choice(LUCK)}.**\nLucky with: {draw.choice(WITH)}. Beware of: {draw.choice(BEWARE)}."
+
+
+def ahead(place: int, year: int, many: int) -> str:
+    """What the year holds for all of them, as far as it is uncovered."""
+    draw = random.Random(f"{place}:{year}")
+    words = [draw.choice(each) for each in ABOUT]
+    left = len(ABOUT) - many
+    said = " ".join(words[:many][:3]) + "".join(f", {each}" for each in words[:many][3:]) + (" …" if left > 0 else ".")
+    then = f"{left} more of you, and we can read it to the end: \"Sakura, my slip\"" if left > 0 else "That is all of it. I am putting it in a frame"
+    return f"📜 **What {year} holds for us:** *{said[:1].upper() + said[1:]}*\n-# {then}"
 
 
 ALSO_THERE = {"delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "india": "Asia/Kolkata", "nepal": "Asia/Kathmandu", "pokhara": "Asia/Kathmandu", "germany": "Europe/Berlin", "france": "Europe/Paris", "england": "Europe/London", "uk": "Europe/London",

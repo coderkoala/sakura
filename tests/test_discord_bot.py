@@ -121,7 +121,7 @@ class LongAnswerTests(unittest.TestCase):
         """Also when she may not say whose she is."""
         answers = lambda text: next(lines for asked, lines in play.SMALL_TALK if re.fullmatch(asked, text))
         often = {text: answers(text) for text in ("hello", "good morning", "thanks", "good night", "how are you", "lol", "i love you", "you are cute", "sorry", "i am bored", "you are stupid", "it is a dull day")}
-        often |= {f"{module.__name__}.{name}": getattr(module, name) for module, names in ((garden, "LEAVES_OWNER LEAVES_OTHERS WATERED BLOSSOMS"), (year, "HAPPY MINE LATE NOT_YET HUNG ASHES"), (jar, "READS DROPPED ON_GREY"), (feelings, "HERE FOR_THANKS FOR_NIGHT"), (play, "FULFILLED"), (nudges, "MORNINGS"), (poem, "HER_LINES HER_LAST DONE")) for name in names.split()}
+        often |= {f"{module.__name__}.{name}": getattr(module, name) for module, names in ((garden, "LEAVES_OWNER LEAVES_OTHERS WATERED BLOSSOMS"), (year, "HAPPY MINE LATE NOT_YET AHEAD HUNG ASHES"), (jar, "READS DROPPED ON_GREY"), (feelings, "HERE FOR_THANKS FOR_NIGHT"), (play, "FULFILLED"), (nudges, "MORNINGS"), (poem, "HER_LINES HER_LAST DONE")) for name in names.split()}
         often |= {f"petal: {kind}": lines for kind, lines in play.PETALS.items()}
         for name, lines in often.items():
             with self.subTest(name):
@@ -335,6 +335,8 @@ class BotTests(Here):
             self.addCleanup(patch.stop)
         self.quiet = mock.patch.object(firsts, "MONTHS", ())  # the other tests are the same in January
         self.quiet.start()
+        self.unnoticed = mock.patch.object(sys.modules["newyear"].NewYear, "there_you_are", mock.AsyncMock(return_value=False))  # and in the first week
+        self.unnoticed.start()
         self.addCleanup(mock.patch.stopall)
 
         async def told(text, **more):
@@ -4387,6 +4389,197 @@ class BotTests(Here):
         self.in_garden("forget me", OTHER)
         self.assertNotIn("name3", self.in_garden("who is here?", OWNER)[0])
 
+    # the turn of the year, as it really happens
+
+    def night(self):
+        """A clock that the test moves: `at(day, hour, minute)`, from 31 December 2026 on."""
+        os_zone = mock.patch.dict(os.environ, {"TZ": "Asia/Kathmandu"})
+        os_zone.start()
+        time.tzset()
+        self.addCleanup(time.tzset)
+        self.addCleanup(os_zone.stop)
+        self.bot.allowlist.approve(OTHER)
+        self.says = "FINE"
+
+        def at(day, hour, minute=0):
+            self.january(datetime(2026 if day == 31 else 2027, 12 if day == 31 else 1, day, hour, minute))
+
+        return at
+
+    def handed_in(self, name, text, who=FRIEND):
+        """What is written in the form behind a button, and what they are told."""
+        done, call = self.pressing(who, name)
+        call.response.send_modal = mock.AsyncMock()
+        asyncio.run(self.bot.on_interaction(call))
+        said, sent = self.pressing(who)
+        asyncio.run(call.response.send_modal.await_args[0][0].then(sent, text))
+        return [words for _kind, words, _hidden in said]
+
+    def test_every_year_on_the_last_evening_is_the_right_one(self):
+        at = self.night()
+        at(31, 15, 30)
+        self.assertIn("<t:", self.in_garden("happy new year")[0])
+        self.assertIn(self.in_garden("happy new year")[0].split("<t:")[0], "".join(each.format(who="name2", at="", year=2027).split("<t:")[0] + "|" for each in year.NOT_YET))
+        at(31, 20)
+        self.assertIn("31 December 2027", self.handed_in("year:wish", "a red boat")[-1])
+        with mock.patch.object(random, "choice", side_effect=lambda some: list(some)[0]):
+            letter = self.in_garden("a letter from the future")[0]
+        self.assertIn("31 December 2027", letter)
+        self.assertIn("a red boat", letter, "the wish for the year that comes")
+        self.in_garden("happy new year")
+        ahead = self.in_garden("happy new year")[0]
+        self.assertNotIn("putting on its shoes", ahead)
+        self.assertIn(ahead, [each.format(who="name2", at=int(datetime(2027, 1, 1).timestamp())) for each in year.AHEAD], "where they are it may have begun")
+        self.assertIn("it says 2027", self.in_garden("happy 2026!")[0])
+        self.assertNotIn("it says", self.in_garden("happy 2027!")[0])
+        at(1, 8)
+        self.assertIn("it says 2027", self.in_garden("happy 2028!")[0])
+        self.assertIn("31 December 2027", str(self.pressed("year:show")[0]))
+        said = self.in_garden("how long until the new year?")[0]
+        self.assertIn(str(int(datetime(2028, 1, 1).timestamp())), said)
+        self.assertIn("still on its way to you", said, "in New York it is")
+        at(3, 8)
+        self.assertNotIn("on its way", self.in_garden("how long until the new year?")[0])
+
+    def test_two_bingos_in_the_first_week(self):
+        at, kept = self.night(), self.bot.bingo
+        at(31, 20)
+        kept.begins(9, datetime(2026, 3, 1))
+        cat, snow, *_ = [kept.guess(9, who, text, 0, 1.0) for who, text in ((FRIEND, "the cat opens the fridge"), (OTHER, "it snows in April"), (FRIEND, "a goose visits us"), (OTHER, "we eat on a roof"))]
+        card = kept.card(9, FRIEND)
+        at(1, 0, 20)
+        self.assertIn("✅", self.in_garden("it happened: fridge")[0])
+        self.assertIn("Your card for 2026", self.in_garden("my card")[0])
+        self.assertEqual(kept.at(9)["year"], 2026, "nobody has asked for a new one")
+        page = self.in_garden("year bingo")[0]
+        self.assertIn("Year bingo 2027", page)
+        self.assertIn("Bingo 2026 still counts until 7 January: 1 of 9", page)
+        self.assertEqual(kept.at(-9)["cards"][str(FRIEND)], card)
+        self.assertIn("✅", self.in_garden("it happened: snows")[0])
+        self.assertTrue(kept.at(-9)["guesses"][snow]["day"])
+        self.assertIn("Not yet", str(self.pressed(f"bingo:undo:{snow}")))
+        self.assertFalse(kept.at(-9)["guesses"][snow]["day"])
+        self.assertIn("Your card for 2026", str(self.pressed("bingo:old")[0]))
+        self.assertIn("no card", str(self.pressed("bingo:old", OTHER)[0]))
+        self.assertIn("Gone", self.in_garden("take back my guess: goose")[0])
+        self.assertEqual((bingo.Bingo(self.folder / "bingo.json").kept, brain.BROKEN), (kept.kept, []))
+        self.assertNotIn("guess", dict(self.bot.anywhere.together.gave(9, FRIEND, set())), "that was for the old year")
+        self.in_garden("forget me")
+        self.assertNotIn(str(FRIEND), (self.folder / "bingo.json").read_text())
+        self.assertNotIn(cat, kept.at(-9)["guesses"])
+        kept.tidy(datetime(2027, 1, 7, 23))
+        self.assertEqual(set(kept.kept), {"9", "-9"})
+        kept.tidy(datetime(2027, 1, 8, 0, 1))
+        self.assertEqual(set(kept.kept), {"9"})
+
+    def test_nothing_happens_before_its_year(self):
+        at, kept = self.night(), self.bot.bingo
+        at(31, 20)
+        self.assertIn("Year bingo 2027", self.in_garden("year bingo")[0])
+        hat = kept.guess(9, FRIEND, "a goose gets a hat", 0, 1.0)
+        for said in (self.in_garden("it happened: goose")[0], self.in_garden("it happened")[0], self.bot.anywhere.together.tick((9, 5), SimpleNamespace(id=FRIEND, display_name="Mina"), hat)[0]):
+            self.assertIn(f"2027 begins <t:{int(datetime(2027, 1, 1).timestamp())}:R>", said)
+        self.assertFalse(kept.at(9)["guesses"][hat]["day"])
+        at(1, 0, 1)
+        self.assertIn("✅", self.in_garden("it happened: goose")[0])
+
+    def test_the_first_word_of_the_owner_in_the_new_year(self):
+        self.unnoticed.stop()
+        at = self.night()
+        warm = lambda: [each.format(who="my person", year=2027) for each in year.THERE]
+        heard = lambda said: [each for each in said if each in warm()]
+        at(31, 23, 50)
+        self.assertEqual(heard(self.in_garden("tell me a joke", OWNER)), [], "it is not here yet")
+        at(1, 8)
+        self.assertEqual(heard(self.in_garden("tell me a joke")), [], "that is a friend")
+        self.assertEqual(heard(self.in_garden("I am so sad today", OWNER)), [], "not into that")
+        self.bot.lately.sad.clear()
+        said = self.in_garden("tell me a joke", OWNER)
+        self.assertEqual((len(heard(said)), said[0] in warm()), (1, False), "after her answer")
+        self.assertEqual(heard(self.in_garden("tell me a joke", OWNER) + self.say("tell me a joke")), [], "once")
+        self.new_bot()
+        self.assertEqual(heard(self.in_garden("tell me a joke", OWNER)), [], "also after a restart")
+        self.assertIn(self.in_garden("happy new year", OWNER)[0].split("\n")[0], [each.format(who="name1") for each in year.AGAIN])
+        self.assertNotIn("Happy new year", self.bot.morning("", datetime(2027, 1, 1, 8)))
+        self.assertEqual(brain.BROKEN, [])
+
+    def test_the_owner_says_it_first(self):
+        self.unnoticed.stop()
+        self.night()(1, 0, 5)
+        self.assertIn("Happy new year", self.bot.morning("", datetime(2027, 1, 1, 8)))
+        said = self.in_garden("happy new year", OWNER)
+        self.assertIn(said[0].split("\n")[0], [each.format(who="name1", year=2027) for each in year.MINE])
+        self.assertFalse([each for text in ("tell me a joke", "happy new year") for each in self.in_garden(text, OWNER) if each.split("\n")[0] in {line.format(who=who, year=2027) for line in (*year.THERE, *year.MINE) for who in ("my person", "name1")}])
+
+    def test_a_slip_on_new_years_day(self):
+        at = self.night()
+        at(1, 9)
+        self.assertIn("my slip", self.in_garden("happy new year")[0], "how they hear of it")
+        first = self.in_garden("my slip")[0]
+        self.assertIn("4 more of you", first)
+        self.assertIn(year.slip(9, FRIEND, 2027), first)
+        self.assertIn("does not bargain", self.in_garden("draw me a slip please")[0])
+        self.assertIn("4 more of you", self.in_garden("my slip")[0], "twice is once")
+        self.assertIn("3 more of you", self.in_garden("my new year slip", OTHER)[0])
+        self.assertIn("2 more of you", self.in_garden("omikuji", OWNER)[0])
+        self.new_bot()
+        self.bot.knocks.welcomed = {FRIEND, OTHER}
+        self.in_garden("forget me")
+        self.assertNotIn(str(FRIEND), (self.folder / "year.json").read_text())
+        self.assertIn("2 more of you", self.in_garden("my slip", OTHER)[0], "what was uncovered stays")
+        self.handed_in("year:wish", "a red boat", OTHER)
+        self.assertEqual(self.bot.years.at(9)["slips"], {"2027": [0, OTHER, OWNER]}, "a wish leaves the slips alone")
+        self.assertIn("1 more of you", self.in_garden("my slip")[0])
+        self.assertIn("That is all of it", year.ahead(9, 2027, 5))
+        self.assertNotIn("holds for us", self.say("my slip", FRIEND)[0], "in private there is nobody to share it with")
+        self.assertEqual(set(self.bot.years.kept), {"9"})
+        at(4, 9)
+        self.assertIn("1 January 2028", self.in_garden("my new year slip")[0])
+        asked = len(self.asked)
+        self.in_garden("my slip")
+        self.assertEqual(len(self.asked), asked + 1, "on other days that is talk")
+        for month, day, coming in ((3, 1, 2028), (12, 30, 2028)):
+            self.january(datetime(2027, month, day, 9))
+            self.assertIn(f"1 January {coming}", self.in_garden("my new year slip")[0])
+        for text in ("my slip of paper", "slippers", "a slip of the tongue", "don't slip", ""):
+            self.assertFalse(year.SLIP.fullmatch(text), text)
+
+    def test_odd_things_in_the_games_of_the_new_year(self):
+        self.night()(1, 9)
+        self.bot.anywhere.member_at = lambda interaction: True
+        self.bot.day.add(time.time(), 5, "x", {OTHER: "Tom"})
+        refused = {year.NOTHING: ("\u200b\u200b", "\u2800", "\u202e"), year.TOO_LONG[:29]: ("x" * 300,), year.NO_LINKS: ("https://x.example", "@everyone hello", "[click](https://x.example)", "discord.gg/abc", "<@&123> hello"),
+                   year.NO_TAGS: (f"<@{OTHER}> learns to juggle",), year.A_WORD: ("🎆🎆🎆", "-", "1"), play.HELD: ("I want to die",)}
+        wishes = refused | {year.OF_THEM: ("Tom loses his job",), guard.NOT_HERE: ("you idiot", "Tom is an idiot")}
+        promises = refused | {year.YOUR_OWN: ("Tom will call me", "he washes up"), year.KINDER: ("you idiot",), january.GENTLE: ("lose five kilos",)}
+        for button_, why in (("year:wish", wishes), ("year:promise", promises)):
+            for begins, texts in why.items():
+                for text in texts:
+                    with self.subTest(button_, text=text):
+                        said = self.handed_in(button_, text)
+                        self.assertTrue(said[0].startswith(begins), said)
+        self.assertEqual((self.bot.years.kept, self.bot.january.kept, self.bot.anywhere.together.offered), ({}, {}, {}), "nothing of it is kept")
+        self.assertEqual(self.handed_in("year:burn", "\u200b"), [year.NOTHING])
+        self.assertEqual(self.bot.years.kept, {}, "nothing burned")
+        for text in ("", " ", "🎆", "1"):
+            self.assertIn("A guess is a few words", self.in_garden(f"my guess: {text}")[0])
+        self.assertIn("a||b", self.handed_in("year:wish", "a||b\u202e **c**")[0].replace("\\", ""))
+        self.assertEqual(self.bot.years.at(9)["wishes"]["2027"][str(FRIEND)]["text"], "a||b **c**")
+        self.assertIn(r"a\|\|b \*\*c\*\*", str(self.pressed("year:show")[0]))
+        self.handed_in("year:wish", "to call Tom on Sundays")
+        self.assertEqual([each["text"] for each in self.bot.years.at(9)["wishes"]["2027"].values()], ["to call Tom on Sundays"], "the second one counts")
+        self.assertIn("Shall I ask you once", self.handed_in("year:promise", "call Tom on Sundays")[0])
+        self.assertIn("by your own hand", self.in_garden("my wish: a dog")[0])
+        self.assertIn("taken it down", self.in_garden("forget my wish")[0])
+        self.assertIn("no wish of yours", self.in_garden("forget my wish")[0])
+        self.assertIn("**Tea** (name2)", self.in_garden("the word of the year: tea".replace("tea", "Tea"))[0])
+        self.assertIn("already", self.in_garden("the word of the year: tea", OTHER)[0])
+        self.assertIn("One word", self.in_garden("the word of the year: two words", OTHER)[0])
+        self.assertEqual(self.in_garden("the word of the year: idiot", OTHER), [guard.NOT_HERE])
+        self.assertIn("Only you see it", self.in_garden("a small promise: call grandma")[0])
+        year.Turns(self.folder / "year.json")
+        self.assertEqual(brain.BROKEN, [])
+
     # the letter
 
     def test_a_letter_from_the_future(self):
@@ -5215,7 +5408,7 @@ class BotTests(Here):
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
                                          f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "canvas:wish", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "holes:aaaaaaaa:word", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
-        names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
+        names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:old", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
         names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}
         names |= {name: {OWNER} for name in ("tree:draw", "canvas:paint", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
         return names | {name: {FRIEND} for name in (f"remind:{theirs['id']}:stop", "remind:never", "promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}

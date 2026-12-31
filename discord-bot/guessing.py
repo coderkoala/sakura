@@ -38,7 +38,7 @@ class Guessing:
         if not place:
             await self.reply(message, IN_A_SERVER)
             return True
-        self.bingo.begins(place, datetime.now())
+        self.bingo.begins(place, datetime.now(), new=bool(new or page))
         view: Any = None
         if new:
             words, view = await games.new_guess(place, who, new["text"])
@@ -132,6 +132,8 @@ class Cards:
     def bingo_page(self, place: int) -> tuple[str, discord.ui.View]:
         kept = self.bot.bingo
         cards = [("My card", "🎟️", "bingo:card", GREEN), ("It happened", "✅", "bingo:tick", GREY)] if kept.theirs(place) >= bingo.NEEDS else []
+        if any(kept.at(-place)["cards"]):
+            cards.append((f"My card of {kept.at(-place)['year']}", "🎟️", "bingo:old", GREY))
         return kept.show(place), buttons(("Add a guess", "🎯", "bingo:add", BLUE), *cards)
 
     def my_card(self, place: int, who: int) -> tuple[str, discord.ui.View]:
@@ -140,6 +142,7 @@ class Cards:
 
     async def new_guess(self, place: int, who: Any, text: str) -> tuple[str, discord.ui.View | None]:
         """Takes a guess, or says why not. About somebody else it is only asked."""
+        self.bot.bingo.begins(place, datetime.now())  # the form may have been open over midnight
         kept, text = self.bot.bingo, " ".join(text.split()).strip(" .\"“”")
         tagged = [each for each in dict.fromkeys(bingo.people_in(text)) if each != self.bot.user.id]
         known = {name for each in self.bot.day.seen for name in each[3].values()} | {self.bot.settings.owner_name}
@@ -180,20 +183,30 @@ class Cards:
 
     def came_true(self, where: tuple[int, int], who: Any, text: str) -> tuple[str, discord.ui.View | None]:
         """ "It happened: the hat". With no words, or when several could be meant, there is a list."""
-        kept, place = self.bot.bingo, where[0]
-        found = kept.meant(place, text) if text else []
+        kept, place, now = self.bot.bingo, where[0], datetime.now()
+        if kept.at(place)["year"] > now.year:
+            return self.not_begun(place), None
+        found = [*kept.meant(place, text), *kept.meant(-place, text)] if text else []
         if len(found) == 1:
             return self.tick(where, who, found[0])
-        there = kept.there(place)
+        there = {which: each for which, (_where, each) in kept.both(place).items()}
+        old = {which for which, (home, _each) in kept.both(place).items() if home != place}
         left = [which for which in found or there if not there[which]["day"] and there[which]["about"] in (0, who.id)][:25]
         if not left or text and not found:
             return ("That is on none of the cards. \"Year bingo\" shows what we have. 🎯" if text else "Everything has happened already. What a year. 🎯"), None
         view = buttons()
-        view.add_item(discord.ui.Select(placeholder="What has happened?", custom_id="bingo:pick", options=[discord.SelectOption(label=re.sub(r"\\(?=\W)|<@!?\d+>", "", there[which]["text"])[:100] or "?", value=which) for which in left]))
+        view.add_item(discord.ui.Select(placeholder="What has happened?", custom_id="bingo:pick", options=[discord.SelectOption(label=re.sub(r"\\(?=\W)|<@!?\d+>", "", there[which]["text"])[:100] or "?", value=which, description=f"from {kept.at(-place)['year']}" if which in old else None) for which in left]))
         return "Which one?", view
 
+    def not_begun(self, place: int) -> str:
+        coming = self.bot.bingo.at(place)["year"]
+        return bingo.NOT_BEGUN.format(year=coming, at=int(datetime(coming, 1, 1).timestamp()))
+
     def tick(self, where: tuple[int, int], who: Any, which: str) -> tuple[str, discord.ui.View | None]:
-        kept, today, place = self.bot.bingo, datetime.now().date(), where[0]
+        kept, today = self.bot.bingo, datetime.now().date()
+        place = kept.home(where[0], which)
+        if kept.at(place)["year"] > today.year:
+            return self.not_begun(place), None
         one = kept.there(place).get(which)
         if one is None or one["day"]:
             return "That one is ticked already, or gone. 🌸", None
@@ -207,13 +220,13 @@ class Cards:
     def take_back(self, place: int, who: int, text: str) -> str:
         """Whoever guessed it, whom it is about, and the owner take a guess out. Without words it is their last one."""
         kept, may = self.bot.bingo, lambda one: who in (one["who"], one["about"])
-        all_of_them = kept.at(place)["guesses"]
+        all_of_them = {**kept.at(-place)["guesses"], **kept.at(place)["guesses"]}
         found = [which for which in all_of_them if text.strip(" .\"“”").lower() in all_of_them[which]["text"].lower()] if text else [which for which, one in all_of_them.items() if one["who"] == who][-1:]
         if len(found) != 1:
             return "Which one? Say it with its words: \"take back my guess: the hat\"."
         if not may(all_of_them[found[0]]) and who != self.bot.settings.owner:
             return NOT_YOURS
-        kept.drop(place, found[0])
+        kept.drop(kept.home(place, found[0]), found[0])
         return "Gone. Whoever had it on a card gets a petal there. 🌸"
 
     @for_friends
@@ -221,7 +234,9 @@ class Cards:
         kept, place, who = self.bot.bingo, interaction.guild_id, interaction.user
         if not place:
             return await whisper(interaction, IN_A_SERVER)
-        kept.begins(place, datetime.now())
+        kept.begins(place, datetime.now(), new=what == "add")
+        if what == "old":
+            return await whisper(interaction, kept.face(-place, who.id)[:2000] if str(who.id) in kept.at(-place)["cards"] else "You had no card in that one. This year's are fresh. 🌸")
         if what == "add":
             return await interaction.response.send_modal(OneText("What will the year bring?", "Something small and silly: Bertil gets a hat. No names", self.hand_in_a_guess))
         if what == "card":
@@ -233,6 +248,7 @@ class Cards:
         if what == "pick":
             words, view = self.tick((place, interaction.channel_id), who, chosen(interaction))
             return await interaction.response.send_message(words[:2000], allowed_mentions=NOBODY, ephemeral=view is None, **({"view": view} if view else {}))
+        place = kept.home(place, which)
         one = kept.at(place)["guesses"].get(which)
         if one is None:
             return await whisper(interaction, "That guess is no longer there. 🌸")

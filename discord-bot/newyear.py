@@ -31,18 +31,20 @@ class NewYear:
         words = self.bot.years.show(place, now, self.bot.trees.at(place))
         if words and (old := self.bot.january.at(place)["chosen"].get(str(year.new_one(now) - 1))):
             words += f"\n📜 Our word for {year.new_one(now) - 1} was **{old['word']}**."
+        if words and (now.month, now.day) == (1, 1):
+            words = f"{words[:1850]}\n-# 🎋 Today a slip hangs in the tree for each of you: \"Sakura, my slip\""
         return words[:2000], buttons(*burns, *wishes)
 
     def gave(self, place: int, who: int, names: set[str]) -> list[tuple[str, str]]:
         """What somebody gave to the games and showed there themselves: in this server, or in a private chat in all of them. No promise, no line of a capsule, nothing tender, and nothing with somebody else in it."""
-        bot, now = self.bot, datetime.now()
+        bot, then = self.bot, year.new_one(datetime.now())
         here = lambda kept: [one for each, one in kept.kept.items() if not place or each == str(place)]
         found = [("likes", bot.friends.liking(who))]
-        found += [("wish", wishes[str(who)]["text"]) for one in here(bot.years) for of, wishes in one["wishes"].items() if of == str(now.year) and str(who) in wishes]
+        found += [("wish", wishes[str(who)]["text"]) for one in here(bot.years) for of, wishes in one["wishes"].items() if of == str(then) and str(who) in wishes]
         found += [("excuse", each["text"]) for one in here(bot.museum) for each in one["pieces"] if each["who"] == who]
         found += [("moment", each["text"]) for one in here(bot.jar) for each in one["moments"] if each["who"] == who]
         found += [("place", each["name"]) for one in here(bot.island) for each in one["fields"].values() if each["who"] == who and each["name"]]
-        found += [("guess", each["text"]) for one in here(bot.bingo) for each in one["guesses"].values() if each["who"] == who and not each["asks"]]
+        found += [("guess", each["text"]) for one in here(bot.bingo) if one["year"] == then for each in one["guesses"].values() if each["who"] == who and not each["asks"]]
         sore = lambda text: january.TENDER.search(text) or bingo.SORE.search(text) or museum.REAL.search(text) or bingo.KIN.search(text) or play.TOUCHY.search(text) or feelings.is_sad(text) or guard.is_mean(text) or "<@" in text
         named = lambda text: any(len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I) for name in names)
         kinds: dict[str, list[tuple[str, str]]] = {}
@@ -68,6 +70,20 @@ class NewYear:
         more = "-# I made it up, out of what you gave to our games" if things else "-# Give me more to write about: \"Sakura, I like …\", or \"my excuse: …\""
         return f"{play.pick(year.STAMP).format(year=year_)}\n> Dear {clean(name)},\n> {clean(text)}\n> Your Sakura 🌸\n{more}", f"Dear {name}. {text} Your Sakura."
 
+    def others(self, who: Any) -> set[str]:
+        """The names she has heard in the last day, and the owner's, without that of this person."""
+        return ({name for each in self.bot.day.seen for name in each[3].values()} | {self.bot.settings.owner_name}) - {who.display_name, guard.name(who.display_name)}
+
+    def slip(self, place: int, shared: bool, who: Any) -> str:
+        """New Year's Day: a slip out of the tree. In a server each one uncovers a piece of what the year holds for all of them."""
+        now = datetime.now()
+        if not year.can_draw(now):
+            return year.SLIPS_CLOSED.format(year=now.year + ((now.month, now.day) > (1, 1)))
+        of, name = year.new_one(now), discord.utils.escape_markdown(guard.name(who.display_name))
+        many, new = self.bot.years.drew(place, now, who.id) if shared else (0, True)
+        head = f"🎋 A slip for {name}, {of}. " if new else f"🎋 The tree does not bargain, {name}. It is still this one: "
+        return f"{head}{year.slip(place, who.id, of)}" + (f"\n{year.ahead(place, of, many)}" if shared else "")
+
     def small_promise(self) -> tuple[str, Any]:
         if not year.can_wish(datetime.now()):
             return "Promises are for the first week of January. The rest of the year, good intentions are free. 🌸", None
@@ -81,11 +97,13 @@ class NewYear:
             return await whisper(interaction, self.small_promise()[0] if place is not None and not year.can_wish(datetime.now()) else "That only works in a server where I am a member.")
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            said = " ".join(text.split())[: january.LONGEST]
+            said = year.plain(text)
             if not await self.anywhere.is_known(sent):
                 return
             if play.HEAVY.search(text) or january.TENDER.search(text):
                 return await whisper(sent, play.HELD if play.HEAVY.search(text) else january.GENTLE)
+            if why := year.why_no_promise(said, self.others(sent.user)):
+                return await whisper(sent, why)
             which = secrets.token_hex(4)
             self.offered = dict([*self.offered.items(), (which, (place, sent.user.id, said))][-50:])
             view = buttons(("Yes, ask me once", "", f"promise:yes:{which}", GREEN), ("No, do not ask", "", f"promise:no:{which}", GREY))
@@ -124,6 +142,19 @@ class NewYear:
     def is_no_moment(self, message: Any) -> bool:
         """Somebody is sad, or the owner works: her small matters can wait."""
         return self.bot.focus is not None or bool(play.HEAVY.search(message.content)) or feelings.is_sad(message.content) or self.bot.lately.is_sad(message.channel.id, message.author.id, time.time())
+
+    async def there_you_are(self, message: discord.Message) -> bool:
+        """The owner calls her for the first time in the new year, and says something else than that. Once, after her answer, and not into something sad or serious."""
+        bot, now, said = self.bot, datetime.now(), self.bot.without_me(message.content)
+        if message.author.id != bot.settings.owner or year.phase(now.date()) != "first" or bot.day.greeted(bot.settings.owner, now) or said.startswith("!"):
+            return False
+        if self.is_no_moment(message) or bot.is_no_time_for_games(message, said) or not await bot.is_for_me(message) or bot.day.greeted(bot.settings.owner, now):
+            return False
+        bot.day.turn(bot.settings.owner, "greeted", now.timestamp())
+        if re.search(r"new year|\bhny\b", said, re.I):  # the answer was about that
+            return False
+        await message.channel.send(random.choice(year.THERE).format(who=bot.settings.owner_name, year=now.year), allowed_mentions=NOBODY)
+        return True
 
     async def ask_kindly(self, message: discord.Message) -> bool:
         """Her one question about a promise, after she has answered something else. She never begins to speak because of it."""
@@ -171,6 +202,12 @@ class NewYear:
             kept.told(place, now.year)
         return (f"📜 Our word for {now.year}: **{clean(one['word'])}**\n*{clean(one['motto'])}*" if one else "We have no word for this year. In the first week of January we choose one together. 🌸"), None
 
+    def give_word(self, place: int, who: Any, text: str) -> str:
+        """Why the word was not taken, or nothing."""
+        if guard.is_mean(text) or guard.BAD.search(text):
+            return guard.NOT_HERE
+        return self.bot.january.give(place, who.id, who.display_name, text) if year.can_wish(datetime.now()) else january.CLOSED
+
     @for_friends
     async def word(self, interaction: discord.Interaction, what: str) -> None:
         kept, place = self.bot.january, interaction.guild_id
@@ -185,7 +222,7 @@ class NewYear:
         async def put(sent: discord.Interaction, text: str) -> None:
             if not await self.anywhere.is_known(sent):
                 return
-            why = guard.NOT_HERE if what != "word:vote" and (guard.is_mean(text) or guard.BAD.search(text)) else "The first week is over, and the list is closed." if not year.can_wish(datetime.now()) else kept.vote(place, sent.user.id, text) if what == "word:vote" else kept.give(place, sent.user.id, sent.user.display_name, text)
+            why = self.give_word(place, sent.user, text) if what != "word:vote" else kept.vote(place, sent.user.id, text) if year.can_wish(datetime.now()) else january.CLOSED
             if why:
                 return await whisper(sent, why)
             words, view = await self.word_page(place)
@@ -215,6 +252,9 @@ class NewYear:
                 return await whisper(sent, "The year was faster than you.")
             if why := play.HELD if play.HEAVY.search(text) else "" if burns else play.not_here(text):
                 return await whisper(sent, why)
+            text = year.plain(text)
+            if why := ("" if text else year.NOTHING) if burns else year.why_not(text, self.others(sent.user)):
+                return await whisper(sent, why)
             if burns:
                 self.bot.years.burn(place, now)
                 self.bot.saw(where, f"{sent.user.display_name} left something behind in the old year. I did not look.", [sent.user])
@@ -224,6 +264,6 @@ class NewYear:
                 self.bot.saw(where, f"{sent.user.display_name} hung a wish for {year.new_one(now)} in our tree.", [sent.user])
             words, view = self.turn(place)
             await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
-            await sent.followup.send(random.choice(year.ASHES) if burns else play.pick(year.HUNG), ephemeral=True)
+            await sent.followup.send(random.choice(year.ASHES) if burns else play.pick(year.HUNG).format(year=year.new_one(now)), ephemeral=True)
 
         await interaction.response.send_modal(OneText("What stays in the old year?", "I burn it, and nobody sees it", put) if burns else OneText("A wish for the new year", f"Everybody here can read it. {year.LONGEST} characters", put))

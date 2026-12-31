@@ -11,10 +11,12 @@ WEEK, DAY = timedelta(days=7).total_seconds(), 86400
 KEPT, ANSWERS = 21 * DAY, 7 * DAY  # how long a promise waits for its friend, and how long her question waits for an answer
 LONGEST, MOST_WORDS = 120, 20
 TENDER = re.compile(r"\b(?:weigh\w*|kilos?|kg|lbs|pounds|diet\w*|calor\w*|fat|fatter|slim\w*|thin(?:ner|nest)?|skinny|abs|gym|workouts?|fit|fitness|body|belly|muscles?|skin|beaut\w*|pretty|ugly|looks|health\w*|smok\w*|vap\w*|drink\w*|alcohol|beer|wine|sober|drugs?|doctors?|therap\w*|medic\w*|pills?|depress\w*|anxi\w*|ill|sick\w*|sleep\w*|eat\w*|sugar|money|sav(?:e|ing)s?|spend\w*|debts?|loans?|salary|rich|invest\w*|rent|bills?|rupees|dollars?|euros?)\b|[$€£₹]", re.I)
+CLOSED = "The first week is over, and the list is closed."
 GENTLE = "That one is yours alone. About body, health and money I do not ask, so I have not kept it. Have you got a small, silly one as well? 🌸"
 WORD_OF = re.compile(r"\W*(?:(?:what is|what'?s|show(?: us| me)?|choose|let'?s choose|vote for) )?(?:the|our|a)? ?(?:word (?:of|for) (?:the|this) (?:new )?year|word (?:of|for) \d{4}|year'?s word)\W*", re.I)
 PROMISE = re.compile(r"\W*(?:(?:i (?:want to |would like to )?(?:have|make)|make|here is|write down|take) (?:a |my )?|my |(?:a |my )?(?=small|new))(?:small |new year['’]?s? )*(?:promise|resolution)(?: for (?:the|this) (?:new )?year| please)*\W*", re.I)
-FORGET = re.compile(r"\W*(?:please )?(?:forget|delete|drop) my (?:small |new year['’]?s? )*(?:promise|resolution|word)(?: (?:of|for) the year| please)*\W*", re.I)
+WISH = re.compile(r"\W*(?:(?:my|a) (?:new year['’]?s? )?wish(?: for (?:the |this )?(?:new year|year|\d{4}))?\s*:.*|(?:hang (?:up )?(?:a|my) wish)(?:\s*:.*)?)\W*", re.I | re.S)
+FORGET = re.compile(r"\W*(?:please )?(?:forget|delete|drop) my (?:small |new year['’]?s? )*(?:promise|resolution|word|(?P<wish>wish))(?: (?:of|for) the year| please)*\W*", re.I)
 ASKING = "<@{who}>, may I? At the start of the year you made a small promise, and you allowed me to ask about it once. This is the once. How is it going? 🌸"
 ANSWERED = {
     "well": ("I knew it. I am telling the tree, without details. 🌸", "Excellent. The petals are standing up. 🌸"),

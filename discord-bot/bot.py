@@ -54,7 +54,7 @@ from orders import Orders
 from guessing import Guessing
 from slowly import Slowly
 from talking import PRIVATE, Talking, Waiting
-from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, whisper
+from widgets import BLUE, GREEN, GREY, NOBODY, button, buttons, is_old, whisper
 
 HERE = Path(__file__).resolve().parent
 CALLED = re.compile(rf"\b{play.HER}\b", re.I)
@@ -250,7 +250,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             if self.rush.is_slowed(message.author.id):
                 return
             games = self.anywhere.together
-            await games.ask_kindly(message) or await self.postcard(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
+            await games.there_you_are(message) or await games.ask_kindly(message) or await self.postcard(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
         except discord.Forbidden as exc:
             log.warning("I may not write there: %s", exc)
             await self.not_allowed(message)
@@ -370,6 +370,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_crosses,  # "noughts and crosses"
             self.about_the_poem,  # "a poem for two", "read our poem"
             self.about_today,  # "what are we celebrating today?"
+            self.about_the_slips,  # "my slip", on New Year's Day
             self.about_the_year,  # "happy new year"
             self.about_the_paper,  # "the newspaper", "forget me"
             self.about_the_year_ahead,  # "the word of the year", "a small promise"
@@ -584,6 +585,14 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         return buttons(("Water it", "💧", "tree:water", BLUE), *([("Draw it", "🎨", "tree:draw", GREY)] if self.trees.blooms(place) else []), *([("The box", "📦", "box:look", GREY)] if self.boxes.there(place) else []),
                        *([("The gnome", "🧙", "gnome:show", GREY)] if self.gnome.there(place) else []), *([("The turn of the year", "🎆", "year:show", GREY)] if year.phase(datetime.now().date()) else []))
 
+    async def about_the_slips(self, message: discord.Message) -> bool:
+        """ "Sakura, my slip". On other days only "my new year slip" means the tree."""
+        asked = year.SLIP.fullmatch(self.without_me(message.content))
+        if not asked or not asked["new"] and not year.can_draw(datetime.now()):
+            return False
+        await self.reply(message, self.anywhere.together.slip(getattr(message.guild, "id", 0) or message.channel.id, message.guild is not None, message.author), allowed_mentions=NOBODY)
+        return True
+
     async def about_the_year(self, message: discord.Message) -> bool:
         """ "Sakura, happy new year", on the last day and on the first. On other days it is small talk."""
         if not NEW_YEAR.fullmatch(self.without_me(message.content)):
@@ -594,15 +603,19 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             late = now.month == 1
             await message.channel.send(play.pick(year.LATE).format(who=guard.name(message.author.display_name), day=year.nth(now.day)) if late else "Happy new year to you too! 🎆 Say it again on 31 December, and I light a fire.")
             return True
-        lines = year.NOT_YET if when == "last" else year.MINE if mine else year.HAPPY
-        line = play.pick(lines).format(who=guard.name(message.author.display_name), year=coming, at=int(datetime(coming, 1, 1).timestamp()))
+        named = re.search(r"\d{4}", message.content)
+        wrong = named is not None and int(named[0]) != coming
+        lines = (year.WRONG,) if wrong else (year.AHEAD if year.can_wish(now) else year.NOT_YET) if when == "last" else (year.AGAIN if self.day.greeted(message.author.id, now) else year.MINE) if mine else year.HAPPY
+        if mine and when == "first":
+            self.day.turn(message.author.id, "greeted", now.timestamp())
+        line = play.pick(lines).format(said=named and named[0], who=guard.name(message.author.display_name), year=coming, at=int(datetime(coming, 1, 1).timestamp()))
         words, view = self.anywhere.together.turn(place)
         shown, at = self.day.turned.get(str(place), ("", 0.0))
         if shown == when and (now.month == 1 and now.day > 1 or now.timestamp() - at < year.GREETED):  # eight friends greet her, and one page is enough. After the first day the button still has it
             words = ""
         else:
             self.day.turn(place, when, now.timestamp())
-        await message.channel.send("\n".join(filter(None, (line if when == "first" or not words else "", words)))[:2000], view=view)
+        await message.channel.send("\n".join(filter(None, (line if when == "first" or wrong or not words else "", words)))[:2000], view=view)
         return True
 
     async def about_the_paper(self, message: discord.Message) -> bool:
@@ -644,7 +657,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             stamp = int(at.timestamp())
             words = f"⏳ <t:{stamp}:R>. On your clock that is <t:{stamp}:F>."
             if (at.month, at.day, at.hour, at.minute) == (1, 1, 0, 0):
-                words += year.wave(now) if year.phase(now.date()) == "last" else "\nThis one is hardly unpacked. Let us use it first. 🌸" if now.month == 1 else ""
+                words += year.wave(now) if year.phase(now.date()) == "last" else "\nThis one is hardly unpacked. Let us use it first. 🌸" + (f" Is {now.year} still on its way to you? Ask \"when is it new year in New York?\", with your town." if year.can_burn(now) else "") if now.month == 1 else ""
             if mine and asked["count"] and self.count_down(at, "the new year" if at.month == at.day == 1 else asked["what"][:200], message.channel.id):
                 words += "\nI call it out here when it is time. `/reminders` takes that away."
         else:
@@ -654,9 +667,16 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         return True
 
     async def about_the_year_ahead(self, message: discord.Message) -> bool:
-        """ "Sakura, the word of the year", "a small promise" and "forget my promise"."""
-        said, together = self.without_me(message.content), self.anywhere.together
-        if january.FORGET.fullmatch(said):
+        """ "Sakura, the word of the year", "the word of the year: tea", "a small promise", "my wish: …" and "forget my promise"."""
+        said, together, now = self.without_me(message.content), self.anywhere.together, datetime.now()
+        said, _colon, more = (said, "", "") if january.WISH.fullmatch(said) else said.partition(":")
+        if (gone := january.FORGET.fullmatch(said)) and gone["wish"]:
+            await self.reply(message, "I have taken it down, and the branch is swinging. 🎐" if self.years.unwish(message.author.id) else "There is no wish of yours in the tree. 🎐")
+        elif january.WISH.fullmatch(said):
+            if not year.can_wish(now):
+                return False
+            await self.reply(message, "Wishes hang in the tree by your own hand. Press here and write it down, then I show it again in a year. 🎐", view=button("Hang a wish", "🎐", "year:wish"))
+        elif gone:
             self.january.leave(message.author.id)
             await self.reply(message, "Gone: your promise, your word and your vote. It was yours to take back. 🌸")
         elif not (word := january.WORD_OF.fullmatch(said)) and not january.PROMISE.fullmatch(said):
@@ -664,7 +684,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         elif message.guild is None:
             await self.reply(message, "Ask me that in a server. It is more fun together. 🌸")
         else:
-            words, view = await together.word_page(message.guild.id) if word else together.small_promise()
+            why = together.give_word(message.guild.id, message.author, more) if word and more.strip() else ""
+            words, view = (why, None) if why else await together.word_page(message.guild.id) if word else together.small_promise()
             await self.reply(message, words, allowed_mentions=NOBODY, **({"view": view} if view else {}))
         return True
 
@@ -811,7 +832,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             await games.look_for_gnome(interaction, look[1], int(look[2]))
         elif sign := re.fullmatch(r"cross:([0-9a-f]{8}):([0-8])", pressed):
             await games.put_sign(interaction, sign[1], int(sign[2]))
-        elif play_bingo := re.fullmatch(r"bingo:(?:(add|card|tick|pick)|(yes|no|undo):([0-9a-f]{8}))", pressed):
+        elif play_bingo := re.fullmatch(r"bingo:(?:(add|card|old|tick|pick)|(yes|no|undo):([0-9a-f]{8}))", pressed):
             await games.bingo_button(interaction, play_bingo[1] or play_bingo[2], play_bingo[3] or "")
         elif verse := re.fullmatch(r"poem:([0-9a-f]{8}):(line|bell|end)", pressed):
             await games.poem_button(interaction, verse[1], verse[2])

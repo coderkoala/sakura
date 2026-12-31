@@ -21,7 +21,7 @@ HER = 0
 _BINGO = r"(?:the |our |a |my )?(?:year(?:'?s|ly)? ?bingo|bingo(?: (?:of|for) (?:the|this) year)?)"
 SHOW = re.compile(rf"\W*(?:please )?(?:(?:show(?: me| us)?|play|start|let'?s play|open|how is|what is|we want|i want to play) )?{_BINGO}(?: please| doing)?\W*", re.I)
 CARD = re.compile(r"\W*(?:please )?(?:(?:show(?: me)?|give me|deal me|where is|i want|can i have) )?(?:my|a) (?:year )?(?:bingo )?card(?: please)?\W*", re.I)
-GUESS = re.compile(r"\W*(?:(?:my |a |another |here is my )?guess(?: for (?:the|this) (?:year|bingo)| for \d{4})?|(?:for the )?(?:year )?bingo)\s*:\s*(?P<text>.+)", re.I | re.S)
+GUESS = re.compile(r"\W*(?:(?:my |a |another |here is my )?guess(?: for (?:the|this) (?:year|bingo)| for \d{4})?|(?:for the )?(?:year )?bingo)\s*:\s*(?P<text>.*)", re.I | re.S)
 HAPPENED = re.compile(r"\W*(?:it (?:has )?(?:really )?happened|(?:tick(?: off)?|bingo tick))(?:\s*:\s*(?P<text>.+)|\W*)", re.I | re.S)
 BACK = re.compile(r"\W*(?:please )?(?:forget|take back|take away|delete|strike) (?:my|the) guess(?:\s*:\s*(?P<text>.+)|\W*)", re.I | re.S)
 HERS = (
@@ -54,6 +54,7 @@ TOO_LONG = f"That will not fit on a card. At most {LONGEST} letters."
 FULL = "The box of guesses is full. Now the year has to do something. 🎯"
 YOURS = f"You have {EACH} guesses in it, and that is plenty of future for one person. 🌸"
 KEPT = ("🎯 In it goes.", "🎯 Bold. I wrote it down.", "🎯 The year has been informed.", "🎯 Noted. I raised one eyebrow.", "🎯 Kept. I hope I am there when it happens.")
+NOT_BEGUN = "That is for {year}, and {year} begins <t:{at}:R>. I hold the pen ready until then. 🎯"
 TRUE = ("✅ It has happened!", "✅ The year delivers!", "✅ Somebody saw it coming!", "✅ Ha! Ticked, with a flourish.", "✅ I am drawing the tick a little too large.")
 
 
@@ -102,12 +103,17 @@ class Bingo(Kept):
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place)) or {"year": 0, "guesses": {}, "cards": {}, "won": []}
 
-    def begins(self, place: int, now: datetime) -> dict[str, Any]:
-        """The game of this year. In December, when there was none, the one of the year that comes."""
+    def still(self, place: int, now: datetime) -> bool:
+        """Whether this is last year's game in its last week, in which it counts still."""
+        return self.at(place)["year"] == now.year - 1 and (now.month, now.day) <= (1, 7)
+
+    def begins(self, place: int, now: datetime, new: bool = True) -> dict[str, Any]:
+        """The game of this year. In December, when there was none, the one of the year that comes. Last year's moves aside for its last week, and without `new` it stays where it is."""
         one = self.at(place)
-        if one["year"] < now.year:
+        if one["year"] < now.year and (new or not self.still(place, now)):
             hers = {secrets.token_hex(4): {"text": text, "who": HER, "about": 0, "at": now.timestamp(), "asks": False, "day": ""} for text in random.sample(HERS, 9 - NEEDS)}
-            self.write({**self.kept, str(place): {"year": now.year + (now.month == 12), "guesses": hers, "cards": {}, "won": []}})
+            aside = {str(-place): one} if self.still(place, now) else {}
+            self.write({**self.kept, **aside, str(place): {"year": now.year + (now.month == 12), "guesses": hers, "cards": {}, "won": []}})
         return self.at(place)
 
     def tidy(self, now: datetime) -> None:
@@ -120,6 +126,13 @@ class Bingo(Kept):
     def there(self, place: int) -> dict[str, dict[str, Any]]:
         """The guesses that count."""
         return {which: each for which, each in self.at(place)["guesses"].items() if not each["asks"]}
+
+    def both(self, place: int) -> dict[str, tuple[int, dict[str, Any]]]:
+        """The guesses that count, and where each is: in the game of this year, or in last year's that was moved aside."""
+        return {which: (where, each) for where in (place, -place) for which, each in self.there(where).items()}
+
+    def home(self, place: int, which: str) -> int:
+        return place if which in self.at(place)["guesses"] else -place
 
     def theirs(self, place: int) -> int:
         return sum(each["who"] != HER for each in self.there(place).values())
@@ -204,6 +217,8 @@ class Bingo(Kept):
         news = [f"✅ {each['text']}" for each in came[-3:]]
         missing = NEEDS - self.theirs(place)
         then = f"What will the year bring? {missing} more guess{'' if missing == 1 else 'es'} from you, and I deal the cards." if missing > 0 else "Take a card. When something on it happens, tick it off for all of you."
+        if last := self.there(-place):
+            then += f"\n-# Bingo {self.at(-place)['year']} still counts until 7 January: {sum(bool(each['day']) for each in last.values())} of {len(last)} came true"
         return "\n".join([head, *news, then])
 
     def face(self, place: int, who: int) -> str:
