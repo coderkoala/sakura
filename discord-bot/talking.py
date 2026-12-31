@@ -344,7 +344,21 @@ class Talking:
         """Sakura herself, with the owner's calendar, notes and tools. Only ever called for the owner, and only with their own words."""
         helper = self.assistant
         assert helper is not None
-        return await self.on_thread(lambda approve, refuse: helper.ask(conversation, question, aloud, approve, refuse), ask, tell)
+        said = await self.on_thread(lambda approve, refuse: helper.ask(conversation, question, aloud, approve, refuse), ask, tell)
+        sad = self.lately.hear(conversation, self.settings.owner, question, time.time(), bool(play.HEAVY.search(question)))
+        if not aloud and not sad:
+            said.text = self.with_a_touch(question, said)
+        return said
+
+    def with_a_touch(self, question: str, said: sakura_side.Said) -> str:
+        """What a tool says after a yes is right and dry. She puts one line of her own below it, without the model, and changes nothing in it. None where nobody feels like it."""
+        words = f"{question}\n{said.text}"
+        lines = nudges.LEAVES if said.text == sakura_side.LEFT else nudges.touches(said.did) if said.did and not said.pictures and said.text.count("\n") < 3 else ()
+        if not lines or feelings.is_serious(words) and not said.did.startswith("money.") or nudges.is_serious(words):
+            return said.text
+        line = nudges.fresh(lines, self.pings.said)
+        self.pings.keep()
+        return line if said.text == sakura_side.LEFT else f"{said.text}\n{line}"
 
     async def on_thread(self, work: Callable[..., sakura_side.Said], ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
         """Work for the owner in the thread of the assistant. What it wants to change is asked here."""

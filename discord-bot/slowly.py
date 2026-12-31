@@ -1,6 +1,7 @@
 """What grows over weeks: the jar of good moments, the island, a poem for two and the firsts of the year. The part that knows Discord."""
 
 import logging
+import random
 import re
 import time
 from datetime import datetime
@@ -8,6 +9,8 @@ from typing import Any
 
 import discord
 
+import canvas
+import drawing
 import feelings
 import firsts
 import gnome
@@ -18,7 +21,7 @@ import museum
 import play
 import poem
 import voice
-from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
+from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, for_owner, whisper
 
 log = logging.getLogger("bot")
 
@@ -64,6 +67,19 @@ class Slowly:
             return jar.FULL
         many = self.jar.drop(place, who.id, who.display_name, text, now)
         return f"{play.pick(jar.DROPPED)}" + ("\n-# The first one. \"Open the jar\" reads one out" if many == 1 else "")
+
+    async def about_our_picture(self, message: discord.Message) -> bool:
+        """ "Sakura, our picture", and "for our picture: a fox at night"."""
+        said = self.without_me(message.content)
+        wish = canvas.WISH.fullmatch(said)
+        if not wish and not canvas.SHOW.fullmatch(said):
+            return False
+        if await self.only_in_a_server(message, canvas.IN_A_SERVER):
+            return True
+        games = self.anywhere.together
+        words, view = games.wish((message.guild.id, message.channel.id), message.author, wish["first"] or wish["then"]) if wish else games.picture_page(message.guild.id)
+        await self.reply(message, words, allowed_mentions=NOBODY, **({"view": view} if view else {}))
+        return True
 
     async def about_the_island(self, message: discord.Message) -> bool:
         """ "Sakura, the island", and "forget the name Soup Bay"."""
@@ -233,6 +249,48 @@ class Paths:
         await interaction.edit_original_response(content=words, view=view, allowed_mentions=NOBODY)
         if (whose := poem.next_one(one)) in one["bells"] and whose != interaction.user.id and bot.allowlist.allows(whose):
             await interaction.followup.send(f"🔔 <@{whose}>, the poem is waiting for your line.", allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(whose)]))
+
+    def picture_page(self, place: int) -> tuple[str, discord.ui.View]:
+        kept = self.bot.canvas
+        paint = [("Paint it for real", "🎨", "canvas:paint", GREY)] if kept.is_ready(place) else []
+        return kept.show(place, discord.utils.escape_markdown)[:2000], buttons(("A wish", "🖌️", "canvas:wish", BLUE), *paint)
+
+    def wish(self, where: tuple[int, int], who: Any, text: str) -> tuple[str, discord.ui.View | None]:
+        """Stamps what somebody wishes for, or says why not. The same rules as for every picture, and only words that have a stamp are kept."""
+        kept, place, now = self.bot.canvas, where[0], time.time()
+        if why := play.not_here(text) or drawing.refusal(text):
+            return why, None
+        word = canvas.understood(text)[0]
+        if not word:
+            return random.choice(drawing.NO_STAMP).format(some=drawing.some_stamps()), None
+        if why := kept.why_not(place, who.id, word, now):
+            return why, None
+        kept.add(place, who.id, guard.name(who.display_name), text, now)
+        self.bot.saw(where, f"{who.display_name} wished for this in our picture: {word}.", [who])
+        full = len(kept.at(place)["wishes"]) >= canvas.MOST
+        words, view = self.picture_page(place)
+        return f"{canvas.LAST if full else play.pick(canvas.COMES).format(word=word)}\n{words}", view
+
+    @for_friends
+    async def make_a_wish(self, interaction: discord.Interaction) -> None:
+        async def put(sent: discord.Interaction, text: str) -> None:
+            if not await self.anywhere.is_known(sent):
+                return
+            words, view = self.wish((sent.guild_id or sent.channel_id, sent.channel_id), sent.user, text)
+            if view is None:
+                return await whisper(sent, words)
+            await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+
+        await interaction.response.send_modal(OneText("What shall be in our picture?", "A fox, a lighthouse, a whale at night", put))
+
+    @for_owner
+    async def paint_our_picture(self, interaction: discord.Interaction) -> None:
+        """The whole in real paint. The owner sees the exact words first and the picture before the others, as with the cover of a story."""
+        place = interaction.guild_id or interaction.channel_id
+        if not self.bot.canvas.is_ready(place):
+            return await whisper(interaction, "There is too little in it yet. 🖌️")
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        await self.draw(interaction, [self.bot.canvas.scene(place)], "Our picture. Everybody has wished for a piece of it.")
 
     def island_page(self, place: int) -> tuple[str, discord.ui.View]:
         kept = self.bot.island

@@ -43,11 +43,11 @@ HELP_FRIENDS = """Say my name, and then: 🌸
 GAMES_THERE = """**What we can play**, my name first: 🌸
 • **Now:** "a story with holes", "twenty questions", `/story`, `/duel @friend`
 • **For two, over days:** "noughts and crosses", "a poem for two"
-• **A minute a day:** "water the tree", "the island", "where is the gnome?"
+• **A minute a day:** "water the tree", "our picture", "the island", "where is the gnome?"
 • **All year:** "year bingo", "for the jar: …", "my excuse: …", "a letter from the future"
 -# Cannot decide? "What now?\""""
 WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
-BORED = ("I have written a story, and it is full of holes. Say \"Sakura, a story with holes\", and give me a word. 🕳️", "There is an island that nobody has a map of yet. Say \"Sakura, the island\". 🥾", "Somebody is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Challenge somebody: `/duel @friend`, one silly line each. ⚔️",
+BORED = ("There is a picture here that is not finished. Say \"Sakura, for our picture: a fox\", and he moves in. 🖼️", "I have written a story, and it is full of holes. Say \"Sakura, a story with holes\", and give me a word. 🕳️", "There is an island that nobody has a map of yet. Say \"Sakura, the island\". 🥾", "Somebody is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Challenge somebody: `/duel @friend`, one silly line each. ⚔️",
          "What will the year bring? Say \"Sakura, year bingo\", and guess. 🎯", "The tree is thirsty. Say \"Sakura, water the tree\". 🌱", "I know the postman of next December. Say \"Sakura, a letter from the future\". ✉️")
 SCORES = re.compile(r"\W*(?:(?:please )?(?:show )?(?:me |us )?(?:the |my |our )?(?:scores?|leaderboard)|who (?:won|is winning|wins|is in front|has (?:the )?most points))(?: (?:so far|now|here|today|please))*\W*", re.I)
 PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, the last day you were here, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.

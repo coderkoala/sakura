@@ -94,6 +94,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | --- | --- |
 | "Sakura, water the tree", `/tree` | A cherry tree that a server grows together, one watering a day from each of you. It blooms after 24. Whoever waters it gets a small prophecy. Now and then a locked box appears: each of you sees two of its four signs, so talk to each other |
 | "Sakura, where is the gnome?" | One of you hides Bertil in one of nine places, with a note. The others look once a day, on Tuesdays twice, and learn how many steps away he is. Whoever finds him hides him next |
+| "Sakura, our picture", "Sakura, for our picture: a fox at night" | A picture made of stamps that grows by one wish a day from each of you, up to seven. After three wishes you can have it painted for real: you see the words first, and the picture before the others do. Only words that have a stamp get in, and nobody real |
 | "Sakura, the island" | Each of you discovers one field a day and names it. "Forget the name Soup Bay" takes one off the map. When the map is whole, another island appears |
 | "Sakura, my excuse: the bus was a swan", "Sakura, the excuse museum" | She hangs your excuse in a museum, up to three a day. A real reason, such as an illness, she does not hang |
 | "Sakura, for the jar: we laughed all evening", "Sakura, open the jar" | A jar of good moments, up to three a day from each of you. She reads one out when you ask, or on "a grey day". "Take that out of the jar" removes the last one |
@@ -147,6 +148,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `january.json` | promises, and the word for the year | a promise: until it is answered, four weeks at most. Votes: until they are counted, 1 February at the latest. The word: until 7 January of the next year | their promise, word and vote go |
 | `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move | boards with them go |
 | `poems.json` | for each channel the last poem: its lines, who wrote them, and who wants a bell | two weeks after the last line, or until the next poem begins there | the lines stay, without their name |
+| `canvas.json` | our picture: which stamps are in it, and who wished for them. Not what they wrote | 30 days after the last wish | their wishes go |
 | `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server | their moments go |
 | `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins | their names go, the land stays |
 | `firsts.json` | for each server the firsts of the year: which one, whose, and on which day. Not what was said | until the year ends | their name goes |

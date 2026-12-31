@@ -138,6 +138,7 @@ class Web:
 class Said:
     text: str
     pictures: list[Path] = field(default_factory=list)
+    did: str = ""  # the tool that did the one thing the owner said yes to, when its own words are the answer and no model has spoken
 
 
 def _sentence(text: str) -> str:
@@ -223,12 +224,13 @@ class Assistant:
 
     def ask(self, conversation: int, text: str, aloud: bool, approve: Callable[[str], bool], refuse: Callable[[str], None]) -> Said:
         """Call it in `self.thread`. `approve` gets the exact words of what would be done, and waits for the owner."""
-        app, began, drawing = self.ready(), time.time(), [False]
+        app, began, drawing, did = self.ready(), time.time(), [False], []
         if app.web.enabled != self.web:
             app.set_web("on" if self.web else "off")  # in this process only
 
         def decide(payload: dict[str, Any]) -> bool:
             said_yes = self.decide(payload, approve, refuse)
+            did.extend([str(payload.get("capability_id") or "")] if said_yes else [])
             drawing[0] |= said_yes and "pictures.make" in str(payload)  # alone, or as a step of a plan
             return said_yes
 
@@ -238,7 +240,8 @@ class Assistant:
         if result.error == "approval declined by user":
             return Said(LEFT)
         new = [each for each in PICTURES.glob("*.png") if not each.is_symlink() and each.stat().st_mtime >= began] if drawing[0] else []
-        return Said((result.answer or result.error or "").strip(), sorted(new)[:4])
+        dry = len(did) == 1 and result.status == "succeeded" and result.answer and not (result.model or result.provider_id)
+        return Said((result.answer or result.error or "").strip(), sorted(new)[:4], did[0] if dry else "")
 
     def session(self, conversation: int) -> Any:
         from sakura.hotkey import HotkeySession

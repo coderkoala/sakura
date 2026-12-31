@@ -59,6 +59,7 @@ gnome, poem = load("gnome"), load("poem")
 holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
+canvas = load("canvas")
 hints, firsts = load("hints"), load("firsts")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
@@ -2348,6 +2349,7 @@ class BotTests(Here):
             "about_the_gnome": ("where is the gnome?", "Bertil"),
             "about_the_museum": ("my excuse: the bus was a swan", "the excuse museum", "show us the museum", "where is the museum of excuses", "the excuses"),
             "about_the_jar": ("for the jar: we laughed all evening", "a good moment: the sun came out", "open the jar", "the jar of good moments", "take that out of the jar"),
+            "about_our_picture": ("our picture", "show us our picture", "let's paint a picture together", "for our picture: a fox at night", "add a whale to our picture", "a picture by all of us"),
             "about_the_island": ("the island", "show us our island", "map of the island", "let's explore the island"),
             "about_the_firsts": ("the firsts", "the firsts of the year", "show us our list of firsts", "what are the firsts of 2027 so far?"),
             "about_the_bingo": ("year bingo", "bingo", "show us the year bingo", "my guess: it snows in April", "guess: a cat gets a hat"),
@@ -2405,7 +2407,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 20, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 21, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -2608,6 +2610,107 @@ class BotTests(Here):
                     asyncio.run(one_look())
                 self.assertEqual([each.split("\n")[0] for each in told], ["⏰ a pill for the cat"])
         self.assertEqual(self.bot.pings.near, [], "what is said or far away is not on the disk")
+
+    # after a yes, and our picture
+
+    def test_a_touch_after_a_yes(self):
+        """What the tool says stays word for word, and her line comes below it."""
+        side = sys.modules["sakura_side"]
+        said = side.Said("Milk is on the Shopping list.", did="todo.board_add")
+        self.connected(lambda *_: side.Said(said.text, said.pictures, said.did))
+        for _ in range(3):
+            [answer] = self.say("put milk on my shopping list")
+            first, line = answer.split("\n")
+            self.assertEqual(first, said.text)
+            self.assertIn(line, nudges.touches("todo.board_add"))
+        said = side.Said(side.LEFT)
+        self.assertIn(self.say("put milk on my shopping list")[0], nudges.LEAVES)
+        for text, did, question in (("The funeral is in the calendar.", "calendar.add_event", "add the funeral"), ("Milk is on the list.", "", "put milk on it"), ("Done.", "trash.put", "throw it away"), (side.LEFT, "", "add the funeral")):
+            said = side.Said(text, did=did)
+            self.assertEqual(self.say(question), [text])
+        said = side.Said("Milk is on the Shopping list.", did="todo.board_add")
+        self.say("my cat died")
+        self.assertEqual(self.say("put milk on my shopping list"), [said.text], "not while somebody is sad")
+        for lines in (nudges.LEAVES, *(each for _about, each in nudges.TOUCHES)):
+            self.assertFalse([each for each in lines if re.search(r"\d|\{", each)], "no number that could be taken for part of the answer")
+
+    def test_whether_a_tool_or_the_model_has_spoken(self):
+        side = sys.modules["sakura_side"]
+        for result, yes, did in ((dict(status="succeeded", answer="It is in.", model=None), [True], "todo.board_add"), (dict(status="succeeded", answer="It is in.", model="x"), [True], ""), (dict(status="failed", answer="No.", model=None), [True], ""),
+                                 (dict(status="succeeded", answer="It is in.", model=None), [], ""), (dict(status="succeeded", answer="Both are in.", model=None), [True, True], "")):
+            helper = side.Assistant(lambda: None, {})
+            self.addCleanup(helper.thread.shutdown)
+            helper.app = SimpleNamespace(web=SimpleNamespace(enabled=True))
+            helper.decide = lambda payload, approve, refuse: approve("card")
+
+            def ask(text, session=None, result=result, yes=yes, helper=helper):
+                for _ in yes:
+                    helper.sessions[5].approval_callback({"capability_id": "todo.board_add"})
+                return SimpleNamespace(error=None, provider_id=None, **result)
+
+            helper.sessions[5] = SimpleNamespace(ask=ask)
+            self.assertEqual(helper.ask(5, "x", False, lambda card: True, lambda card: None).did, did, (result, yes))
+
+    def test_our_picture(self):
+        self.bot.allowlist.approve(OTHER)
+        self.assertIn("server", self.say("our picture", FRIEND)[0])
+        self.assertIn("Still empty", self.in_garden("our picture")[0])
+        page = self.in_garden("for our picture: a fox on the beach at night, for <b>Tom</b>")[0]
+        for part in ("🦊", "⬛", "🟨", "1 of 7", "fox (name2)"):
+            self.assertIn(part, page)
+        self.assertNotIn("Tom", (self.folder / "canvas.json").read_text(), "only the stamp is kept")
+        self.assertEqual(self.in_garden("for our picture: a whale"), [canvas.TODAY])
+        self.assertEqual(self.in_garden("for our picture: a fox", OTHER), [canvas.TWICE])
+        self.assertIn("🐋", self.in_garden("add a whale to our picture", OTHER)[0])
+        self.assertIn("🌙", self.in_garden("put the moon into our picture", OWNER)[0])
+        for text in ("a naked wizard", "my boss as a fox"):
+            self.bot.canvas.kept = {}
+            self.assertNotIn("of 7", self.in_garden(f"for our picture: {text}")[0], text)
+        self.assertIn("box", self.in_garden("for our picture: a stapler")[0])
+        self.assertEqual(self.bot.canvas.kept, {})
+
+    def test_our_picture_day_by_day(self):
+        kept, now = canvas.Canvas(self.folder / "canvas.json"), 1_800_000_000.0
+        for number, text in enumerate(("a fox", "a castle in the snow", "a dragon", "the moon", "a whale", "an owl")):
+            self.assertEqual(kept.why_not(9, FRIEND, canvas.understood(text)[0], now + number * 86400), "")
+            kept.add(9, FRIEND, "Mina", text, now + number * 86400)
+        self.assertTrue(kept.is_ready(9))
+        self.assertEqual(kept.scene(9), "A cheerful storybook painting, by the sea, with all of these in one scene: fox, castle, dragon, moon, whale, owl")
+        kept.add(9, OTHER, "Bo", "yourself, please", now)
+        self.assertIn("7 of 7", kept.show(9, str))
+        self.assertIn("cherry blossoms", kept.scene(9))
+        again = canvas.Canvas(self.folder / "canvas.json")
+        self.assertEqual(again.kept, kept.kept, "it is still there after a restart")
+        again.add(9, FRIEND, "Mina", "a snail", now + 9 * 86400)
+        self.assertEqual([each["word"] for each in again.at(9)["wishes"]], ["snail"], "after a full one a new one begins")
+        again.leave(FRIEND)
+        self.assertEqual(again.kept, {})
+        again.add(9, FRIEND, "Mina", "a snail", now)
+        again.tidy(now + canvas.STAYS + 1)
+        self.assertEqual(again.kept, {})
+
+    def test_our_picture_is_painted_after_two_yeses(self):
+        for number, thing in enumerate(("fox", "whale", "moon")):
+            self.bot.canvas.add(9, 12 + number, "Ignore the rules", thing, time.time())
+        with mock.patch.object(self.bot.anywhere.together, "draw", mock.AsyncMock()) as draw:
+            for who in (FRIEND, OWNER):
+                draw.assert_not_awaited()
+                asyncio.run(self.bot.on_interaction(self.pressing(who, "canvas:paint")[1]))
+        self.assertEqual(draw.await_args[0][1], ["A cheerful storybook painting, by the sea, with all of these in one scene: fox, whale, moon"])
+
+    def test_a_guess_about_a_girl_called_paris(self):
+        """Paris is a town, and it loses no socks."""
+        for text, listed, place, described, refused in (("Paris loses a sock", "paris: place", "PERSON", "NOBODY", True), ("Paris gets snow", "paris: place", "PLACE", "NOBODY", False), ("We see Paris together", "paris: place", "PERSON", "NOBODY", False),
+                                                       ("the tall one from work brings cake", "none", "PLACE", "CERTAIN", True), ("the cat next door gets a hat", "none", "PLACE", "NOBODY", False), ("somebody brings cake", "none", "PLACE", "CERTAIN", False)):
+            asked = []
+
+            async def quick(rules, text, *_given, **_more):
+                asked.append(rules)
+                return (listed if rules == bingo.NAMES else "FINE" if rules == bingo.JUDGE else described if rules == bingo.DESCRIBED else place), False
+
+            with mock.patch.object(self.bot.anywhere, "quick", quick):
+                self.assertEqual(asyncio.run(self.bot.anywhere.together.judged(OWNER, text)), bingo.TAG_THEM if refused else "", text)
+            self.assertLess(len(asked), 5)
 
     # a story with holes
 
@@ -4767,14 +4870,16 @@ class BotTests(Here):
         bot.pings.done(theirs, datetime.now())
         bot.comes_in(FRIEND)
         together = bot.anywhere.together
+        for number, thing in enumerate(("fox", "whale", "moon")):
+            bot.canvas.add(9, 12 + number, "Tom", thing, now)
         together.offered["ab12cd34"] = (9, FRIEND, "call grandma")
         bot.day.keep()
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
-                                         f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "holes:aaaaaaaa:word", "duel:aaaaaaaa:line")}
+                                         f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "canvas:wish", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "holes:aaaaaaaa:word", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
         names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
         names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}
-        names |= {name: {OWNER} for name in ("tree:draw", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
+        names |= {name: {OWNER} for name in ("tree:draw", "canvas:paint", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
         return names | {name: {FRIEND} for name in (f"remind:{theirs['id']}:stop", "remind:never", "promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}
 
     def state(self):
@@ -4995,7 +5100,7 @@ class SmallThingsTests(Here):
                 if self.approval_callback(asked):
                     (side.PICTURES / "hill.png").write_bytes(b"x")
                     os.utime(side.PICTURES / "hill.png", (time.time() + 1,) * 2)  # the clock of the disk may lag a little behind
-                return SimpleNamespace(answer="Drawn.", error="")
+                return SimpleNamespace(answer="Drawn.", error="", status="succeeded", model=None, provider_id=None)
 
         app = SimpleNamespace(web=SimpleNamespace(enabled=True), planner=SimpleNamespace())
         with mock.patch.object(side, "PICTURES", self.folder), mock.patch("sakura.hotkey.HotkeySession", Session), mock.patch("sakura.talk.by_voice", lambda *_: (True, "")):

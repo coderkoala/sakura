@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 
 import bingo
 import box
+import canvas
 import capsule
 import cards
 import crosses
@@ -115,6 +116,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.holes: dict[int, Any] = {}  # channel -> the story that still waits for words
         self.back: dict[int, float] = {}  # friends who came back after a week, and when
         self.tree_seen: dict[int, float] = Few()  # when the whole tree was last shown in a channel
+        self.canvas = canvas.Canvas(folder / "canvas.json")
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
         self.bingo = bingo.Bingo(folder / "bingo.json")
@@ -329,6 +331,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_tree,  # "water the tree"
             self.about_the_gnome,  # "where is the gnome?"
             self.about_the_museum,  # "my excuse: the bus was a swan"
+            self.about_our_picture,  # "for our picture: a fox at night"
             self.about_the_jar,  # "for the jar: we laughed all evening", "open the jar"
             self.about_the_island,  # "the island"
             self.about_the_firsts,  # "the firsts of the year"
@@ -664,7 +667,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -748,7 +751,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         if getattr(interaction, "guild_id", None) and self.allowlist.allows(interaction.user.id):
             pressed = str((interaction.data or {}).get("name") or (interaction.data or {}).get("custom_id") or "")
-            self.was_played(interaction.guild_id, hints.PRESSED.get(pressed.partition(":")[0], "") if not pressed.startswith(("tree:draw", "bingo:yes", "bingo:no")) else "")
+            self.was_played(interaction.guild_id, hints.PRESSED.get(pressed.partition(":")[0], "") if not pressed.startswith(("tree:draw", "bingo:yes", "bingo:no")) and pressed != "canvas:paint" else "")
         if interaction.type is discord.InteractionType.modal_submit and is_old(str((interaction.data or {}).get("custom_id") or "")):
             if not await self.anywhere.is_known(interaction):
                 return
@@ -766,7 +769,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         if ":" not in pressed or not await self.anywhere.is_known(interaction):  # the other buttons belong to a view, which looks after itself
             return
         if then := {"tree:water": self.anywhere.water, "tree:draw": games.tree_picture, "box:look": games.box, "box:try": games.try_lock, "story:add": games.write, "daily:answer": games.reply, "year:promise": games.promise, "post:line": games.hand_in, "post:desk": games.desk,
-                    "gnome:show": games.show_gnome, "gnome:hide": games.hide_gnome, "gnome:spot": games.gnome_goes, "island:go": games.which_way, "island:way": games.arrives, "island:book": games.island_book}.get(pressed):
+                    "gnome:show": games.show_gnome, "gnome:hide": games.hide_gnome, "gnome:spot": games.gnome_goes, "island:go": games.which_way, "island:way": games.arrives, "island:book": games.island_book, "canvas:wish": games.make_a_wish, "canvas:paint": games.paint_our_picture}.get(pressed):
             await then(interaction)
         elif pressed in ("year:word", "word:give", "word:vote"):
             await games.word(interaction, pressed)

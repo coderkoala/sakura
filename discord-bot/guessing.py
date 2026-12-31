@@ -145,10 +145,15 @@ class Cards:
 
     async def judged(self, who: int, text: str) -> str:
         """Why not, when the words alone do not say that this is about somebody, or that it hurts. A name that nobody can look up is one too many."""
-        listed, said = "", ""
+        async def answer(rules: str) -> str:
+            return (await self.anywhere.quick(rules, text, 0, people=False, temperature=0))[0]
+
+        listed, said, somebody = "", "", False
         if who == self.bot.settings.owner or self.bot.asked.take(who, time.time()):
-            listed, said = [(await self.anywhere.quick(rules, text, 0, people=False, temperature=0))[0] for rules in (bingo.NAMES, bingo.JUDGE)]
-        if re.search(r":\s*person", listed, re.I) or "PERSON" in said.upper() or ":" not in listed and bingo.a_name_in(text):
+            listed, said = await answer(bingo.NAMES), await answer(bingo.JUDGE)
+            place = bingo.place_at_the_start(listed, text)
+            somebody = bool(place) and "PERSON" in (await answer(bingo.PLACE.format(word=place))).upper() or bool(bingo.POINTS.search(text)) and "CERTAIN" in (await answer(bingo.DESCRIBED)).upper()
+        if somebody or re.search(r":\s*person", listed, re.I) or "PERSON" in said.upper() or ":" not in listed and bingo.a_name_in(text):
             return bingo.TAG_THEM
         return bingo.NOT_THIS if "SORE" in said.upper() else ""
 

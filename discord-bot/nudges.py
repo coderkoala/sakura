@@ -37,6 +37,20 @@ MORNINGS = ("Good morning, {owner}. ☀️", "Good morning, {owner}. I was up fi
 
 NEW_YEAR = "Happy new year, {owner}. 🎆 {year}, and the first thing I do in it is talk to you."
 
+TOUCHES = (  # after a yes the tool says how it went, and these stand below it: no fact, no number, no promise
+    (r"calendar\.add", ("The page looks better with something on it.", "It is in ink. Pretend ink.", "The day has been told to behave.", "I drew a tiny flower beside it. In my head. 🌸", "Your future self has been informed, and is fixing their hair.")),
+    (r"calendar\.(?:move|edit)", ("The calendar grumbled, and moved over.", "Nobody noticed a thing.", "Shuffled, with great elegance.", "I moved it by hand. By imaginary hand.")),
+    (r"(?:calendar|reminder)\.(?:cancel|delete)", ("Gone, and the page does not even crinkle.", "That leaves a little room to breathe.", "Rubbed out. I kept the crumbs of the eraser.")),
+    (r"memory\.save|captures", ("Safe with me.", "It has a shelf now.", "I put it where I keep the good things. 🌸", "In my handwriting, which is excellent.", "I like it when you tell me things.")),
+    (r"todo\.board_add", ("The list is delighted. It loves company.", "The list has made room and put the kettle on.", "In my handwriting, which is excellent.")),
+    (r"todo\.board_done|records\.(?:log|close)|review", ("The list breathes out.", "I crossed it out with a flourish.", "Look at you go. 🌸", "That one will not bother us again.")),
+    (r"records\.add|goals", ("It has taken a seat, and it is looking at you.", "I believe in you. The evidence is mixed, but I believe.", "The list nodded gravely.")),
+    (r"money", ("The ledger nods, and says nothing.", "Written down without one raised eyebrow.", "I keep the books, and your secrets.")),
+    (r"wellbeing|contacts|mail|files|trash|repos|commit|shell|service", ()),
+    (r"", ("Done, with a small bow.", "We are good at this.", "I would like that applauded. Quietly is fine.", "Consider me smug.")),
+)
+LEAVES = ("All right, I leave it.", "Then not. I put it back exactly as it was.", "As you like. I never touched it.", "No it is. I take that very well, as you can see.", "Fine, nothing has happened. I was only holding the pen.")
+
 NAMED_AT = 3  # times put off, and it gets a name
 NAMES = ("Baron Waffle", "Lady Mildew", "Captain Norbert", "Countess Olga", "Professor Crumb", "Sir Reginald", "Aunt Gertrude", "Doctor Wobble", "Uncle Bartholomew", "Little Gerald", "Madame Turnip", "Admiral Sock", "Duchess Pickle", "Inspector Moth", "Old Benedict", "Princess Gravel")
 BORN = "That is the third time. We have grown close, so I gave it a name: **{name}**."
@@ -59,6 +73,11 @@ def kinds(words: str, now: datetime) -> tuple[str, ...]:
         return tuple(each.format(year=now.year) for each in FIRST)
     fitting = next((lines for about, lines in KINDS if about.search(words)), ())
     return (*fitting, *GENERAL, *(EARLY if 5 <= now.hour < 9 else LATE if now.hour >= 22 or now.hour < 4 else ()))
+
+
+def touches(capability: str) -> tuple[str, ...]:
+    """The lines that fit under what a tool of the assistant has done."""
+    return next(lines for about, lines in TOUCHES if re.match(about, capability))
 
 
 def fresh(lines: tuple[str, ...], said: list[str]) -> str:
