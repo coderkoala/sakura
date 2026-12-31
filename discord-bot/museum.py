@@ -32,9 +32,7 @@ class Museum(Kept):
 
     def tidy(self, now: float) -> None:
         """What has hung long enough is deleted, not only hidden."""
-        new = {place: {"pieces": left} for place in self.kept if (left := self.pieces(int(place), now))}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {"pieces": left} for place in self.kept if (left := self.pieces(int(place), now))})
 
     def is_full_of(self, place: int, who: int, now: float) -> bool:
         return sum(each["who"] == who and now - each["at"] < 86400 for each in self.pieces(place, now)) >= A_DAY
@@ -50,6 +48,4 @@ class Museum(Kept):
         return [newest, *random.sample(others, min(2, len(others)))] if newest else []
 
     def leave(self, who: int) -> None:
-        new = {place: {"pieces": left} for place, one in self.kept.items() if (left := [each for each in one["pieces"] if each["who"] != who])}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {"pieces": left} for place, one in self.kept.items() if (left := [each for each in one["pieces"] if each["who"] != who])})

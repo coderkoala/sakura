@@ -96,9 +96,9 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
 
     async def go_on(self, interaction: discord.Interaction, text: str) -> None:
         here, stories, who = interaction.channel_id, self.bot.stories, interaction.user
-        if guard.SLURS.search(text) and await self.anywhere.is_known(interaction):
+        if guard.SLURS.search(text):
             return await whisper(interaction, guard.NOT_HERE)
-        if not await self.anywhere.is_known(interaction) or not await self.anywhere.may_ask(interaction):
+        if not await self.anywhere.may_ask(interaction):
             return
         await interaction.response.defer(thinking=True)
         async with self.writing[here]:  # two lines at once must not both bring a twist
@@ -202,8 +202,6 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
             return await whisper(interaction, "That question is closed. Keep your answer for the next one. 🌸")
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             if why := play.not_here(text):
                 return await whisper(sent, why)
             if not self.bot.questions.answer(sent.channel_id, message, sent.user.id, sent.user.display_name, text):
@@ -236,7 +234,6 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
     async def try_lock(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(OneText("Four signs, in their order", "fox, moon, bell, key", self.turn_lock))
 
-    @for_friends
     async def turn_lock(self, interaction: discord.Interaction, text: str) -> None:
         """Everybody sees what was tried and how many signs were right, so a wrong try helps too."""
         place, today, who, boxes, signs = interaction.guild_id or interaction.channel_id, datetime.now().date(), interaction.user, self.bot.boxes, box.read(text)
@@ -289,8 +286,6 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
             return await whisper(interaction, "This capsule was opened already, or taken away.")
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             if why := play.not_here(text) or ("" if one["at"] > time.time() else FULL):  # it is being opened right now
                 return await whisper(sent, why)
             many = self.bot.capsules.put(which, sent.user.id, sent.user.display_name, text)

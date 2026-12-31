@@ -63,12 +63,8 @@ class Crosses(Kept):
         return after, ""
 
     def tidy(self, now: float) -> None:
-        self._only({place: one for place, one in self.kept.items() if now - one["at"] < LASTS})
+        self.only({place: one for place, one in self.kept.items() if now - one["at"] < LASTS})
 
     def leave(self, who: int) -> None:
         """Boards with this person are put away, in every server."""
-        self._only({place: one for place, one in self.kept.items() if who not in one["who"]})
-
-    def _only(self, new: dict[str, Any]) -> None:
-        if new != self.kept:
-            self.write(new)
+        self.only({place: one for place, one in self.kept.items() if who not in one["who"]})

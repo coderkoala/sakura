@@ -23,13 +23,19 @@ def is_old(custom_id: str) -> bool:
 
 
 class OneText(discord.ui.Modal):
-    """A form with one field, which goes to `then(interaction, text)`."""
+    """A form with one field, which goes to `then(interaction, text)`, unless somebody was taken off the list while they wrote."""
 
     text = discord.ui.TextInput(label="Your line", style=discord.TextStyle.paragraph, max_length=300)
 
     def __init__(self, title: str, hint: str, then: Any, may_be_blank: bool = False):
         super().__init__(title=title[:45], custom_id=f"one:{BOOT}:{secrets.token_hex(4)}")
-        self.text.placeholder, self.then, self.may_be_blank = hint[:100], then, may_be_blank
+        self.text.placeholder, self.may_be_blank = hint[:100], may_be_blank
+
+        async def checked(interaction: discord.Interaction, text: str) -> None:
+            if await interaction.client.anywhere.is_known(interaction):
+                await then(interaction, text)
+
+        self.then = checked
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if self.text.value.strip() or self.may_be_blank:

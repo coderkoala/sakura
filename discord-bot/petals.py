@@ -54,8 +54,6 @@ class Word(ForFriends):
 
     async def put(self, interaction: discord.Interaction, text: str) -> None:
         said = "".join(re.findall(r"[a-z]", text.lower()))
-        if not await self.bot.anywhere.is_known(interaction):
-            return
         if self.over or said in self.tried or len(said) not in (1, len(self.word)):
             return await whisper(interaction, "Too late, it is over." if self.over else "That was tried already. I am not taking a petal for it." if said in self.tried else f"One letter, or a word with {len(self.word)} letters.")
         self.tried.append(said)

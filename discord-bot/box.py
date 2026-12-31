@@ -34,9 +34,7 @@ class Boxes(Kept):
 
     def leave(self, who: int) -> None:
         me = str(who)
-        new = {place: {**one, **{part: {each: it for each, it in one[part].items() if each != me} for part in ("known", "looked", "tried")}} for place, one in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {**one, **{part: {each: it for each, it in one[part].items() if each != me} for part in ("known", "looked", "tried")}} for place, one in self.kept.items()})
 
     def there(self, place: int) -> bool:
         return bool(self.at(place)["signs"])

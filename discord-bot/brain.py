@@ -200,6 +200,11 @@ class Kept:
         write_json(self.path, new)
         self.kept = new
 
+    def only(self, new: dict[str, Any]) -> None:
+        """What is left after tidying up, or after somebody has gone. The disk is spared when that is everything."""
+        if new != self.kept:
+            self.write(new)
+
     def change(self, place: Any, **new: Any) -> None:
         """For files with an `at`, which says what is known of a server."""
         self.write({**self.kept, str(place): {**self.at(place), **new}})  # type: ignore[attr-defined]

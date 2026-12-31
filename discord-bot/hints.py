@@ -51,9 +51,7 @@ class Hints(Kept):
         """Older days go. Where nothing is left and nothing is switched off, the server goes, too."""
         fresh = lambda day: bool(day) and (today - date.fromisoformat(day)).days < REST
         new = {place: {**one, "said": one["said"] if fresh(one["said"]) else "", "rests": {each: day for each, day in one["rests"].items() if fresh(day)}} for place, one in self.kept.items()}
-        new = {place: one for place, one in new.items() if one["off"] or one["said"] or one["rests"]}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: one for place, one in new.items() if one["off"] or one["said"] or one["rests"]})
 
     def switch(self, place: int, on: bool, today: date) -> None:
         self._keep(place, today, off=not on)

@@ -51,9 +51,7 @@ class Trees(Kept):
     def leave(self, who: int) -> None:
         """The tree keeps the water, and forgets from whom it was."""
         me = str(who)
-        new = {place: {**tree, **{part: {each: it for each, it in tree[part].items() if each != me} for part in ("last", "by") if part in tree}} for place, tree in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {**tree, **{part: {each: it for each, it in tree[part].items() if each != me} for part in ("last", "by") if part in tree}} for place, tree in self.kept.items()})
 
     def call(self, place: int, name: str) -> None:
         self.keep(place, {**self.at(place), "name": " ".join(name.split())[:40]})
@@ -61,13 +59,13 @@ class Trees(Kept):
     def water(self, place: int, who: int, today: date) -> dict[str, Any]:
         """What it did: `done` or not, a new `guest`, and whether it `bloomed` just now."""
         tree, me = self.at(place), str(who)
-        if tree["last"].get(me) == today.isoformat():
+        if tree["last"].get(me, "") >= today.isoformat():
             return {"done": False, "why": pick(WATERED)}
         if tree["water"] >= FULL:
             if today < date.fromisoformat(tree["since"]) + BLOOMS:
                 return {"done": False, "why": pick(BLOSSOMS)}
             tree |= {"water": 0, "by": {}, "guests": [], "since": "", "lanterns": 0}  # the petals fell, and a new stone lies in the ground
-        tree["last"], tree["by"] = {**{each: day for each, day in tree["last"].items() if day == today.isoformat()}, me: today.isoformat()}, {**tree["by"], me: tree["by"].get(me, 0) + 1}
+        tree["last"], tree["by"] = {**{each: day for each, day in tree["last"].items() if day >= today.isoformat()}, me: today.isoformat()}, {**tree["by"], me: tree["by"].get(me, 0) + 1}
         tree["water"] += 1
         left = [each for each in GUESTS if each not in tree["guests"]]
         guest = random.choice(left) if left and tree["water"] >= 7 and random.random() < 0.25 else ""

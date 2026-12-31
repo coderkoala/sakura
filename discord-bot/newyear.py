@@ -23,9 +23,9 @@ log = logging.getLogger("bot")
 
 
 class NewYear:
-    def turn(self, place: int) -> tuple[str, discord.ui.View]:
-        """The page of today with its buttons. Empty on most other days."""
-        now = datetime.now()
+    def turn(self, place: int, now: datetime | None = None) -> tuple[str, discord.ui.View]:
+        """The page of today with its buttons. Empty on most other days. `now`: of the one who asks, or midnight comes between two looks at the clock."""
+        now = now or datetime.now()
         burns = [("Leave something behind", "🔥", "year:burn", BLUE)] if year.can_burn(now) else []
         wishes = [("Hang a wish", "🎐", "year:wish", BLUE), ("A small promise", "🤞", "year:promise", BLUE), ("Our word of the year", "🗳️", "year:word", BLUE)] if year.can_wish(now) else []
         words = self.bot.years.show(place, now, self.bot.trees.at(place))
@@ -98,9 +98,7 @@ class NewYear:
 
         async def put(sent: discord.Interaction, text: str) -> None:
             said = year.plain(text)
-            if not await self.anywhere.is_known(sent):
-                return
-            if play.HEAVY.search(text) or january.TENDER.search(text):
+            if play.HEAVY.search(text) or january.is_tender(text):
                 return await whisper(sent, play.held(text) if play.HEAVY.search(text) else january.GENTLE)
             if why := year.why_no_promise(said, self.others(sent.user)):
                 return await whisper(sent, why)
@@ -220,8 +218,6 @@ class NewYear:
             return
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             why = self.give_word(place, sent.user, text) if what != "word:vote" else kept.vote(place, sent.user.id, text) if year.can_wish(datetime.now()) else january.CLOSED
             if why:
                 return await whisper(sent, why)
@@ -245,8 +241,6 @@ class NewYear:
             return
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             now, where = datetime.now(), (sent.guild_id, sent.channel_id)
             if not can(now):  # it ended while they were writing
                 return await whisper(sent, "The year was faster than you.")
@@ -262,7 +256,7 @@ class NewYear:
                 return await whisper(sent, "The branches are full. Whisper it to the tree, that counts too.")
             else:
                 self.bot.saw(where, f"{sent.user.display_name} hung a wish for {year.new_one(now)} in our tree.", [sent.user])
-            words, view = self.turn(place)
+            words, view = self.turn(place, now)
             await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
             await sent.followup.send(random.choice(year.ASHES) if burns else play.pick(year.HUNG).format(year=year.new_one(now)), ephemeral=True)
 

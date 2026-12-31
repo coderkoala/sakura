@@ -17,7 +17,6 @@ import gnome
 import guard
 import island
 import jar
-import museum
 import play
 import poem
 import voice
@@ -60,7 +59,7 @@ class Slowly:
         """Drops it in, or says why not."""
         if play.HEAVY.search(text):
             return play.held(text)
-        if feelings.is_sad(text) or museum.REAL.search(text) and not re.search(r"\b(?:better|healthy|well again|over|cured|recovered|home again|passed|back home)\b", text, re.I):
+        if feelings.is_sad(text) or feelings.is_real(text) and not re.search(r"\b(?:everything is (?:fine|well|okay)(?!,? but)|not (?:ill|sick)|better|healthy|well again|over|cured|recovered|home again|passed|back home)\b", text, re.I):
             return jar.SOFT.format(who=guard.name(who.display_name))
         if play.TOUCHY.search(text) or guard.is_mean(text):
             return jar.NOT_IN_HERE
@@ -248,8 +247,6 @@ class Paths:
 
     async def new_verse(self, interaction: discord.Interaction, which: str, text: str) -> None:
         """One of the two sent a line."""
-        if not await self.anywhere.is_known(interaction):
-            return
         kept, place, who, text = self.bot.poems, interaction.channel_id, interaction.user, " ".join(text.split())
         if why := poem.not_a_line(text):
             return await whisper(interaction, why[:2000])
@@ -303,8 +300,6 @@ class Paths:
     @for_friends
     async def make_a_wish(self, interaction: discord.Interaction) -> None:
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             words, view = self.wish((sent.guild_id or sent.channel_id, sent.channel_id), sent.user, text)
             if view is None:
                 return await whisper(sent, words)
@@ -343,7 +338,7 @@ class Paths:
 
     @staticmethod
     def fit_for_a_map(text: str) -> str:
-        return "" if play.TOUCHY.search(text) or guard.is_mean(text) or guard.BAD.search(text) else island.a_name(text)
+        return "" if play.TOUCHY.search(text) or guard.is_mean(text) or guard.is_rude(text) else island.a_name(text)
 
     @for_friends
     async def arrives(self, interaction: discord.Interaction) -> None:
@@ -357,8 +352,6 @@ class Paths:
         what, odd = island.FOUND[kept.sign(place, field)]
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             if play.HEAVY.search(text):
                 return await whisper(sent, play.held(text))
             today, name = datetime.now().date(), self.fit_for_a_map(text)

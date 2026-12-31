@@ -4,6 +4,7 @@ import re
 
 from brain import Few
 from january import TENDER
+from museum import REAL
 
 EVENING = 3 * 3600.0  # so long she knows what somebody told her in small talk
 TOLD = 40  # and so many of their lines, the older ones up to 2500 letters
@@ -13,8 +14,9 @@ MOST = 200  # people and channels; the oldest go first
 _CLOSE = r"(?:mum|mom|mother|dad|father|parents?|brother|sister|son|daughter|baby|wife|husband|partner|girlfriend|boyfriend|friend|gran\w*|uncle|aunt|cousin|dog|cat|pet|rabbit|hamster|bird|horse|teacher|neighbou?r)"
 SAD = re.compile(
     rf"\b(?:my|our)\b(?: \w+){{0,3}} (?:died|dies|is dying|has died|passed away|is in (?:the )?hospital|left me|dumped me|hates me|is (?:very |really )?(?:ill|sick|angry with me|mad at me))\b|\blost my (?:job|home|{_CLOSE})\b|\b(?:miss|buried) (?:my {_CLOSE}|him|her|them)\b"
-    rf"|\bmy\b(?: \w+){{0,3}} (?:surgery|operation|funeral|cancer|biopsy)\b|\bi(?:'?m| am| feel| felt| was|'?ve been)(?: (?!not\b|never\b)\w+){{0,2}} (?:sad|lonely|alone|scared|afraid|heartbroken|depressed|miserable|hopeless|devastated|worthless|anxious|crying|grieving|overwhelmed)\b"
-    r"|\bstop crying\b|\bi(?:['’]?m)? (?:\w+ )?feel(?:ing)? (?:\w+ )?(?:empty|numb|useless|worthless|like a failure)\b|\bi(?:'?ve| have)? (?:cried|failed|got fired|was fired)\b|\bi(?:'?ve| have)?(?: had| am having|'?m having)(?: such)? an? (?:\w+ )?(?:terrible|awful|horrible|bad|rough|hard|shitty) (?:day|week|night|time)\b|\b(?:shouted|yelled|screamed|laughed) at me\b|\bbroke up with\b|\bwe broke up\b", re.I)
+    rf"|\bmy\b(?: \w+){{0,3}} (?:surgery|operation|funeral|cancer|biopsy)\b|\bi(?:'?m| am| feel| felt| was|'?ve been)(?: (?!not\b|never\b)\w+){{0,2}} (?:sad|lonely|alone|scared|afraid|heartbroken|depressed|miserable|hopeless|devastated|worthless|anxious|crying(?! (?:with (?:joy|laughter)|over (?:the )?onions))|grieving|overwhelmed)\b"
+    r"|\bstop crying\b|\bi(?:['’]?m)? (?:\w+ )?feel(?:ing)? (?:\w+ )?(?:empty|numb|useless|worthless|like a failure)\b|\bi(?:'?ve| have)? (?:cried(?! (?:because it was so (?:beautiful|funny|lovely|sweet)|with (?:joy|laughter)|laughing|over (?:the )?onions))|failed|got fired|was fired)\b|\bi(?:'?ve| have)?(?: had| am having|'?m having)(?: such)? an? (?:\w+ )?(?:terrible|awful|horrible|bad|rough|hard|shitty) (?:day|week|night|time)\b|\b(?:shouted|yelled|screamed|laughed) at me\b|\bbroke up with\b|\bwe broke up\b", re.I)
+MACHINES = re.compile(r"\b(?:my|our|the) (?:(?:old|new|stupid|poor|whole) )?(?:phone|battery|computer|laptop|alarm(?: clock)?|printer|car|bike|bicycle|scooter|watch|internet|wi-?fi|toaster|kettle|bus|tv|headphones) (?:has |just |is |was )*(?:died|dead|depressed|sick|ill|hates me|left me)\b(?!,? (?:and so|with|like my|as did|just like)\b)|\bsick of (?:waiting|mondays?|rain|this rain|snow|homework)\b", re.I)
 LOW = re.compile(  # tired, unwell or let down: no sorrow, but no moment for a joke either
     r"\bi(?:['’]?m| am| feel| felt| was|['’]?ve been)(?: (?!not\b|never\b)\w+){0,3} (?:tired|exhausted|worn out|drained|stressed|burn(?:ed|t) out|unwell|ill|sick|nervous|worried|disappointed|frustrated|guilty|ashamed|homesick)\b"
     r"|\bi (?:\w+ )?slept (?:\w+ ){0,2}(?:badly|poorly|(?:an|one|two|three|four|[1-4]) hours?)\b|\b(?:can['’]?t|cannot|could(?: not|n['’]?t)|did(?: not|n['’]?t)) (?:\w+ )?sleep\b|\b(?:do not|don['’]?t) (?:even )?want to (?:eat|get up|see anybody|talk to anybody)\b"
@@ -33,8 +35,18 @@ FOR_OWNER = "They told you something sad or frightening a moment ago, and it sti
 WHOSE = re.compile(r"\{owner\}|\bon loan\b|\blent out\b|\bstill taken\b|\bspoken for\b|\bwhose i am\b|\bmy person\b|\bborrow", re.I)
 
 
+def _of_people(text: str) -> str:
+    """Without the machines: a phone that died is no loss that needs a quiet voice, and what else is said counts as before."""
+    return MACHINES.sub("it broke", text)
+
+
+def is_real(text: str) -> bool:
+    """Illness, death and doctors: no excuse to laugh about, and no guess."""
+    return bool(REAL.search(_of_people(text)))
+
+
 def is_sad(text: str) -> bool:
-    return bool(SAD.search(text)) and not LIFTS.search(text)
+    return bool(SAD.search(_of_people(text))) and not LIFTS.search(text)
 
 
 def is_serious(text: str) -> bool:

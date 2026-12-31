@@ -9,7 +9,6 @@ from typing import Any
 import feelings
 import guard
 import january
-import museum
 import play
 from brain import Kept
 from crosses import LINES
@@ -30,7 +29,7 @@ HERS = (
 )
 OPENERS = frozenset("a an the one two three some somebody someone nobody everybody everyone we i i'll our my it there this that at in on by before after when all most no not another each every maybe bertil sakura and new year more less snow rain summer winter spring autumn".split())
 MONTHLY = frozenset("january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday christmas easter halloween bertil sakura i i'm i'll discord english".split())
-SORE = re.compile(r"\b(?:break(?:s|ing)? up|broke up|divorc\w*|dump(?:s|ed)|cheat\w*|heart ?br\w*|crush(?:es)?|kiss\w*|dat(?:e|es|ing)|girlfriend|boyfriend|marr(?:y|ies|ied)|wedding|engaged|pregnan\w*|bab(?:y|ies)|in love|falls? for|single(?! \w)|sex\w*|naked|los(?:e|es|t|ing) (?:(?:his|her|their|the|a|my|your) )?(?:job|house|home|money|flat|leg|arm|hair|tooth|teeth)|fired|fail(?:s|ed)?"
+SORE = re.compile(r"\b(?:break(?:s|ing)? up|broke up|divorc\w*|dump(?:s|ed)|cheat\w*(?! at (?:monopoly|cards|chess|uno|dice)\b)|heart ?br\w*|crush(?:es)?|kiss\w*|dat(?:e|es|ing)|girlfriend|boyfriend|marr(?:y|ies|ied)|wedding|engaged|pregnan\w*|bab(?:y|ies)|in love|falls? for|single(?! \w)|sex\w*|naked|los(?:e|es|t|ing) (?:(?:his|her|their|the|a|my|your) )?(?:job|house|home|money|flat|leg|arm|hair|tooth|teeth)|fired|fail(?:s|ed)?"
                   r"|accidents?|crash\w*|robbed|stolen|arrest\w*|prison|jail|wars?|earthquakes?|floods?|bomb\w*|bankrupt\w*|dies?|dead|kills?|breaks? (?:(?:his|her|their|a|an|my|your) )?(?:leg|arm|foot|neck|nose|bones?)|cr(?:y|ies|ied)|bald|virus|pandemic|hospital|beat(?:en|s)? up|haircuts?|laugh(?:s|ed|ing)? at|burns? down)\b", re.I)
 KIN = re.compile(r"\b(?:my|our|his|her|their|your|the) (?:\w+ )?(?:m[uo]m(?:my)?|mother|dad(?:dy)?|father|parents?|brother|sister|son|daughter|wife|husband|partner|cousin|uncle|aunt|gran\w*|boss|teacher|neighbou?r|colleague|flatmate|classmate|roommate|ex|best friend|president|king|queen|mayor|minister)s?\b|\b(?:he|she|him|his|her|you)\b", re.I)
 JUDGE = """Friends write guesses for a year bingo, small things that may happen. Below is one guess. Answer with one word:
@@ -76,7 +75,7 @@ def why_not(text: str, names: Any = ()) -> str:
         return TOO_LONG
     if len(re.findall(r"\w+", said)) < 2 or re.search(r"https?:|discord\.gg|www\.|@(?:everyone|here)|<[#@]&?", said):
         return "A guess is a few words, without a link. For example: “Somebody finishes a book”."
-    if SORE.search(said) or january.TENDER.search(re.sub(r"\beat(?:s|ing)?\b(?! (?:less|more|nothing|too|enough|again|only))", "have", said, flags=re.I)) or museum.REAL.search(said) or play.TOUCHY.search(said) or feelings.is_sad(said) or guard.is_mean(said) or guard.BAD.search(said):
+    if SORE.search(said) or january.is_tender(re.sub(r"\beat(?:s|ing)?\b(?! (?:less|more|nothing|too|enough|again|only))", "have", said, flags=re.I)) or feelings.is_real(said) or play.TOUCHY.search(said) or feelings.is_sad(said) or guard.is_mean(said) or guard.BAD.search(said):
         return NOT_THIS
     if len(set(people_in(text))) > 1 or KIN.search(said) or any(len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", said, re.I) for name in names):
         return TAG_THEM
@@ -119,9 +118,7 @@ class Bingo(Kept):
     def tidy(self, now: datetime) -> None:
         """What nobody said yes to goes after a week, and the whole game a week after its year."""
         old = date(now.year, 1, 7) < now.date()
-        new = {place: {**one, "guesses": {which: each for which, each in one["guesses"].items() if not each["asks"] or now.timestamp() - each["at"] < WAITS}} for place, one in self.kept.items() if one["year"] >= now.year - (not old)}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {**one, "guesses": {which: each for which, each in one["guesses"].items() if not each["asks"] or now.timestamp() - each["at"] < WAITS}} for place, one in self.kept.items() if one["year"] >= now.year - (not old)})
 
     def there(self, place: int) -> dict[str, dict[str, Any]]:
         """The guesses that count."""

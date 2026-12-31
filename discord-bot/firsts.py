@@ -60,10 +60,7 @@ class Firsts(Kept):
 
     def leave(self, who: int) -> None:
         """The name goes. That it has happened stays, or the next one would be called the first."""
-        new = {place: {**one, "seen": {each: {**it, "who": 0, "name": ""} if it["who"] == who else it for each, it in one["seen"].items()}} for place, one in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {**one, "seen": {each: {**it, "who": 0, "name": ""} if it["who"] == who else it for each, it in one["seen"].items()}} for place, one in self.kept.items()})
 
     def tidy(self, today: date) -> None:
-        if len(left := {place: one for place, one in self.kept.items() if one["year"] >= today.year}) < len(self.kept):
-            self.write(left)
+        self.only({place: one for place, one in self.kept.items() if one["year"] >= today.year})

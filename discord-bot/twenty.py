@@ -100,8 +100,6 @@ class Twenty(ForFriends):
         await interaction.response.edit_message(content=self.show(), view=None, allowed_mentions=NOBODY)
 
     async def put(self, interaction: discord.Interaction, text: str) -> None:
-        if not await self.bot.anywhere.is_known(interaction):
-            return
         if refused := self.refuses(interaction.user.id, text):
             return await whisper(interaction, refused)
         await interaction.response.defer()  # the model takes a second or two

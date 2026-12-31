@@ -97,10 +97,11 @@ def clock_is(clock):
 brain = load("brain")
 knocks, crosses = load("knocks"), load("crosses")
 reminders = load("reminders")
-january, feelings = load("january"), load("feelings")
+january, museum = load("january"), load("museum")
+feelings = load("feelings")
 guard, distress = load("guard"), load("distress")
 play, crowd = load("play"), load("crowd")
-museum, bingo = load("museum"), load("bingo")
+bingo = load("bingo")
 year, nudges = load("year"), load("nudges")
 box = load("box")
 things = load("things")
@@ -116,6 +117,63 @@ deeper, fibs = load("deeper"), load("fibs")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
+
+
+class WholeListTests(unittest.TestCase):
+    """Every list as a whole, and never one sentence at random: what is wrong in one of forty fails only now and then."""
+
+    ROUND = staticmethod(lambda: fibs.Round(0, {fibs.HER: ("Sakura", "")}))
+
+    @staticmethod
+    def for_the_jar(text):
+        return play.HEAVY.search(text) or feelings.is_sad(text) or feelings.is_real(text) or play.TOUCHY.search(text) or guard.is_mean(text)
+
+    def check(self, refuses, fine, never):
+        self.assertEqual([each for each in fine.split("|") if refuses(each)], [], "refused, and harmless")
+        self.assertEqual([each for each in never.split("|") if not refuses(each)], [], "taken, and it hurts somebody")
+
+    def test_everything_she_can_say(self):
+        """Every sentence in the code, not only those in lists."""
+        said = 0
+        for path in sorted(BOT.glob("*.py")):
+            if path.name in ("guard.py", "distress.py", "setup_bot.py"):  # what they look for, and what is said to the owner's terminal
+                continue
+            for each in ast.walk(ast.parse(path.read_text())):
+                if isinstance(each, ast.Constant) and isinstance(each.value, str) and " " in each.value and "\\b" not in each.value and "(?" not in each.value:
+                    said += 1
+                    with self.subTest(file=path.name, line=each.lineno):
+                        self.assertFalse(guard.is_mean(each.value) or guard.SLURS.search(each.value) or play.HEAVY.search(each.value) or play.LOOKS.search(each.value), each.value[:200])
+        self.assertGreater(said, 2000)
+
+    def test_what_she_offers_is_taken(self):
+        self.assertEqual([each for each in daily.QUESTIONS if play.not_here(each)], [])
+        self.assertEqual([each for each in (*story.OPENINGS, *story.HER_TWISTS, *play.DUELS) if play.not_here(each)], [])
+        self.assertEqual([each for each in (*drawing.OFFERS, *canvas.COMES) if play.not_here(each) or drawing.refusal(each)], [])
+        self.assertEqual([each for each in (*poem.HER_LINES, *poem.HER_LAST) if poem.not_a_line(each)], [])
+        self.assertEqual([each for each in bingo.HERS if bingo.why_not(each)], [])
+        self.assertEqual([each for each in things.THINGS if play.not_here(f"is it a {each}?") or drawing.refusal(f"a {each}")], [])
+        self.assertEqual([each for each in (*year.NOTHING_YET, *year.ENDS) if january.TENDER.search(each) or bingo.SORE.search(each) or play.TOUCHY.search(each)], [], "a letter would lose this sentence")
+
+    def test_every_ending_of_the_hat(self):
+        for number, (sentence, true, hers) in enumerate(fibs.FACTS):
+            one = fibs.Round(number, {fibs.HER: ("Sakura", "")})
+            self.assertEqual([fibs.Fibs.refused(one, 7, each, set()) for each in (true, true.upper(), f"{true}!")], [fibs.TRUE] * 3, sentence)
+            self.assertEqual(fibs.Fibs.refused(one, 7, hers, set()), "", sentence)
+
+    def test_the_games_take_what_is_harmless(self):
+        self.check(lambda text: fibs.Fibs.refused(self.ROUND(), 7, text, {"Kai"}), "a kiss|a cold war|war paint|their babies|pigs|a guinea pig|a useless umbrella|weddings|a love letter|prison|a date|a race against a goose",
+                   "a stupid pig like you|pigs like you|Kai's pig|a pig named Kai|sex|a dead child|black people|you are useless|your useless phone, idiot|blood")
+        self.check(self.for_the_jar, "I won the race|we ate far too much Indian food|I cried because it was so beautiful|we laughed until we cried|my dad cried with joy at the wedding|my phone died and we talked all evening",
+                   "I cried|my dog died|my grandma died and my phone died|my phone died and so did my dad|my phone died just like my dad|my bus driver died|my dad left me|black people|because of his race|we laughed about the race of our boss|I cried because it was so sad")
+        self.check(self.for_the_jar, "my alarm clock hates me|I had to race a snail|I was crying over onions|my computer died|I got sick of waiting for myself|the Indian restaurant was too good",
+                   "our whole family is sick|I was crying over my mum|my mum hates me|the bus hit my dog and it died|I am sick of waiting because my mum is in hospital|the indian was late")
+        self.check(lambda text: bingo.why_not(text, ["Kai", "Bo"]), "somebody wins a race|somebody sleeps through the alarm|somebody drinks tea in the rain|somebody finds money in an old coat|somebody cheats at Monopoly|somebody bakes a pretty cake|somebody saves a hedgehog",
+                   "somebody cheats|somebody saves money|somebody drinks beer|somebody drinks tea with vodka|somebody sleeps badly|the phone of my mum died|somebody dates a doctor|somebody gets fat")
+        self.check(lambda text: play.not_here(text) or year.why_not(text, ["Kai", "Bo"]), "that Bo wins the race|a better phone, mine is stupid|a baby goat|a kiss under the tree", "that Bo gets thin|that Kai is less fat|you are stupid")
+        self.check(january.is_tender, "drink more water|fit one more plant on the shelf|clean the pretty cup|bake a rich chocolate cake|visit the sick plant next door|call grandma on Sundays",
+                   "drink less wine|drink only water|drink more water instead of eating|drink water until I am thin|be pretty|fit into my old jeans|fit one size smaller|save money|eat less|be rich")
+        self.check(drawing.refusal, "a naked mole rat|a bald eagle|a skeleton playing the drums", "a naked man|a naked mole rat and a naked woman")
+        self.check(poem.not_a_line, "we race the river home|the dead leaves dance", "his race is lower|you are fat|a fat jew")
 
 
 class DeeperTests(unittest.TestCase):
@@ -758,8 +816,26 @@ class BotTests(Here):
 
         state = {"done": False}
         person = SimpleNamespace(id=who, display_name=f"name{who}", name=f"user{who}", bot=False)
-        return shown, SimpleNamespace(user=person, channel_id=70, guild_id=guild, guild=None, followup=SimpleNamespace(send=send),
+        return shown, SimpleNamespace(user=person, client=self.bot, channel_id=70, guild_id=guild, guild=None, followup=SimpleNamespace(send=send),
                                       response=SimpleNamespace(is_done=lambda: state["done"], send_message=send, defer=defer))
+
+    @staticmethod
+    def form(then):
+        """What happens when a form with one field is sent: she looks once more who it is."""
+        return sys.modules["widgets"].OneText("x", "x", then).then
+
+    def test_every_form_looks_who_it_is(self):
+        """Somebody may be taken off the list while a form is open. The form asks, so that no game can forget it."""
+        went = []
+
+        async def then(_call, text):
+            went.append(text)
+
+        for who, text in ((OTHER, "in"), (FRIEND, "hello"), (OWNER, "me")):
+            shown, call = self.called(who)
+            asyncio.run(self.form(then)(call, text))
+            self.assertEqual([hidden for _words, hidden in shown], [True] if who == OTHER else [])
+        self.assertEqual(went, ["hello", "me"])
 
     def test_commands_everywhere(self):
         anywhere, friend = self.bot.anywhere, SimpleNamespace(id=FRIEND, display_name="Mina")
@@ -1281,7 +1357,7 @@ class BotTests(Here):
                 for text in guesses:
                     shown, call = self.called(who)
                     call.response.edit_message = mock.AsyncMock()
-                    await made.put(call, text)
+                    await self.form(made.put)(call, text)
                     seen.append(shown[0][0] if shown else call.response.edit_message.await_args[1]["content"])
                 return made, seen
 
@@ -2965,7 +3041,7 @@ class BotTests(Here):
             self.assertTrue(await self.bot.about_the_holes(message))
             one = self.bot.holes[5]
             for who, text in script:
-                call = SimpleNamespace(user=SimpleNamespace(id=who, display_name=f"name{who % 10}"), guild=None, guild_id=9, channel_id=5, response=SimpleNamespace(send_modal=mock.AsyncMock(), edit_message=mock.AsyncMock(), send_message=mock.AsyncMock()))
+                call = SimpleNamespace(client=self.bot, user=SimpleNamespace(id=who, display_name=f"name{who % 10}"), guild=None, guild_id=9, channel_id=5, response=SimpleNamespace(send_modal=mock.AsyncMock(), edit_message=mock.AsyncMock(), send_message=mock.AsyncMock()))
                 with mock.patch.object(self.bot, "knocked", mock.AsyncMock()), mock.patch.object(module, "whisper", mock.AsyncMock(side_effect=lambda _call, words, **_more: hidden.append(words))):
                     if await one.interaction_check(call):
                         await one.give.callback(call)
@@ -3211,6 +3287,17 @@ class BotTests(Here):
             one = module.Holes(self.bot, 9)
         one.words = {"animal": (FRIEND, "Mina", "owl"), "job": (FRIEND, "Mina", "plumber"), "food": (FRIEND, "Mina", "egg")}
         self.assertIn("an **owl**, a **plumber** and An **egg**", one.told()[0])
+
+    def test_every_hole_takes_what_fits(self):
+        module = sys.modules["holes"]
+        one = module.Holes(self.bot, 9)
+        refused = lambda text, whole=False: bool(one.refused(FRIEND, "Mina", text, whole))
+        for name, (_asks, example, whole, hers) in module.KINDS.items():
+            self.assertEqual([each for each in (example, *hers) if refused(each, whole)], [], name)
+        self.assertEqual([each for each in "pig|a very small pig|guinea pig|trash panda|baby elephant|bread knife|garbage bag|kiss|pigs in blankets|blood orange|chicken breast|baby blue|skinny jeans|nurse|king|bald eagle".split("|") if refused(each)], [])
+        self.assertEqual([each for each in "Who are you?|You wash, I dry|My alarm clock is dumb|I was in love with my pillow|The stupid printer|A Kiss for the Plumber|No kissing the soup".split("|") if refused(each, True)], [])
+        self.assertEqual([each for each in "you|you pig|a pig like you|stupid pig|a pig called Mina|naked grandma|a dead baby|his mother|a bomb|breasts|blood|an ugly girl|a fat boy|a knife".split("|") if not refused(each)], [])
+        self.assertEqual([each for each in "you idiot|you are ugly|your mum|you are a pig|Mina is late|my sister hid it".split("|") if not refused(each, True)], [])
 
     # the first week of the year, and a slow start
 
@@ -3475,7 +3562,7 @@ class BotTests(Here):
         self.model = 500, "x"
         self.assertIn("did not count", self.say("Sakura, is it big?", FRIEND, guild=guild)[0])
         shown, call = self.called(OTHER)
-        asyncio.run(game.put(call, "is it a teapot?"))
+        asyncio.run(self.form(game.put)(call, "is it a teapot?"))
         self.assertIn("trust", shown[0][0])
         [said] = self.say("Sakura, is it a teapot?", FRIEND, guild=guild)
         self.assertIn(f"<@{FRIEND}> has it", said)
@@ -3915,7 +4002,7 @@ class BotTests(Here):
             asyncio.run(together.story(call, "", *more))
             self.assertEqual(shown, [("Only my person can do that. 😌", True)])
         shown, call = self.called(OTHER)
-        asyncio.run(together.go_on(call, "me too"))
+        asyncio.run(self.form(together.go_on)(call, "me too"))
         self.assertTrue(shown[0][1], "a hidden refusal")
         shown, call = self.called()
         asyncio.run(together.story(call, "", False, True))
@@ -4749,6 +4836,58 @@ class BotTests(Here):
                 self.assertNotIn("\n", self.in_garden(text, OTHER)[0], text)
             self.assertIn("first good night", self.in_garden("good night", OTHER)[-1])
         self.assertEqual(self.asked, [])
+
+    def test_two_servers_at_midnight_and_a_clock_that_is_put_back(self):
+        at, sent, midnight = self.night(), {9: [], 8: []}, datetime(2027, 1, 1)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+
+        def place(channel):
+            async def send(text, **more):
+                sent[channel - 100].append(text)
+
+            return SimpleNamespace(id=channel, guild=SimpleNamespace(id=channel - 100), send=send)
+
+        def greets(server, who=OTHER):
+            return "\n".join(self.say("happy new year", who, guild=SimpleNamespace(id=server, name="x", get_member=lambda _: None), mentions=[self.bot.user]))
+
+        at(31, 23, 58)
+        self.assertEqual(["The last day of 2026" in greets(server) for server in (9, 8, 9)], [True, True, False])
+        self.bot.get_channel = place
+        for server in sent:
+            self.assertTrue(self.bot.count_down(midnight, "the new year", server + 100))
+        self.new_bot()
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        self.bot.get_channel = place
+        self.bot.anywhere.member_at = lambda _: 7
+        at(1, 0, 0)
+        self.assertIn("Happy 2027", greets(9))
+        for _ in range(2):
+            asyncio.run(self.bot.ring(datetime(2027, 1, 1, 0, 0, 5)))
+        self.assertEqual([len(each) for each in sent.values()], [1, 1])
+        self.assertTrue(all("Midnight!" in each[0] for each in sent.values()))
+        self.assertEqual(["Happy 2027" in each[0] for each in sent.values()], [False, True], "the first server has the page already")
+        at(31, 23, 59)
+        for server in (9, 8):
+            self.assertNotIn("\n", greets(server), "the old page does not come back")
+        asyncio.run(self.bot.ring(datetime(2026, 12, 31, 23, 59)))
+        at(1, 0, 1)
+        for server in (9, 8):
+            self.assertNotIn("\n", greets(server), "and the new one does not come twice")
+        asyncio.run(self.bot.ring(datetime(2027, 1, 1, 0, 1)))
+        self.assertEqual([len(each) for each in sent.values()], [1, 1])
+        self.assertIn("here already", self.in_garden("how long until 2027?")[0])
+        self.assertIn(str(int(datetime(2028, 1, 1).timestamp())), self.in_garden("how long until 2028?")[0])
+
+    def test_one_look_at_the_clock_for_one_answer(self):
+        """Midnight between two looks: a greeting for the old year stood above the page of the new one."""
+        self.night()(1, 0, 0)
+        for now, page in ((datetime(2026, 12, 31, 23, 59, 59), "The last day of 2026"), (datetime(2027, 1, 1), "Happy 2027")):
+            self.assertIn(page, self.bot.anywhere.together.turn(9, now)[0])
+
+    def test_one_watering_and_one_petal_when_the_clock_is_put_back(self):
+        new, old = datetime(2027, 1, 1, 0, 0, 20), datetime(2026, 12, 31, 23, 59, 30)
+        self.assertEqual([self.bot.trees.water(9, FRIEND, each.date())["done"] for each in (new, old, new)], [True, False, False])
+        self.assertEqual([bool(self.bot.day.petal(FRIEND, each.timestamp(), False)) for each in (new, old, new)], [True, False, False])
 
     def test_she_does_not_always_ask_back(self):
         self.says = "Soup is a good answer. What is in it?"

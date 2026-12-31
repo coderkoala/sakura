@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import bingo
 import guard
 import play
 from brain import Few, Kept
@@ -102,7 +101,7 @@ class Fibs(Kept):
         ending = tidied(text, sentence)
         if plain(ending) == plain(true) or len(plain(true)) > 3 and re.search(rf"\b{re.escape(plain(true))}\b", plain(ending)):
             return TRUE  # before the insults: a guinea pig is one, and so is a tug of war
-        if why := play.not_here(text) or (guard.NOT_HERE if guard.BAD.search(text) or play.TOUCHY.search(text) or bingo.SORE.search(text) else ""):
+        if why := play.not_here(text) or (guard.NOT_HERE if guard.is_rude(text) or play.TOUCHY.search(text) or guard.NOT_FUNNY.search(text) else ""):
             return why
         if "<@" in text or re.search(r"https?:|www\.|\.(?:com|net|org|gg)\b", text, re.I) or any(re.search(rf"(?<!\w){re.escape(each)}(?!\w)", text, re.I) for each in names if len(each) > 1):
             return NO_PEOPLE

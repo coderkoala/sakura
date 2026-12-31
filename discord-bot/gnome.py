@@ -125,8 +125,7 @@ class Gnome(Kept):
             home = {"spot": None, "note": "", "looked": {}, "tried": [], "tell": []} if who == one["hider"] else {}
             new[place] = {**one, "hider": 0 if who == one["hider"] else one["hider"], "finder": 0 if who == one["finder"] else one["finder"], "looked": {each: day for each, day in one["looked"].items() if each != str(who)},
                           "tried": [each for each in one["tried"] if each[0] != who], "tell": [each for each in one["tell"] if each != who], **home}
-        if new != self.kept:
-            self.write(new)
+        self.only(new)
 
     def name(self, place: int) -> str:
         """All of it. The latest office comes last."""

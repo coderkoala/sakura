@@ -129,17 +129,9 @@ class Alarms:
         return was
 
     async def ring(self, now: datetime) -> None:
-        self.day.tidy(now.timestamp())
-        self.january.tidy(now)
-        self.gnome.tidy(now.timestamp())
-        self.museum.tidy(now.timestamp())
-        self.crosses.tidy(now.timestamp())
-        self.poems.tidy(now.timestamp())
-        self.jar.tidy(now.timestamp())
-        self.canvas.tidy(now.timestamp())
-        self.bingo.tidy(now)
-        self.hints.tidy(now.date())
-        self.firsts.tidy(now.date())
+        for some, moment in (((self.day, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.canvas), now.timestamp()), ((self.january, self.bingo), now), ((self.hints, self.firsts), now.date())):
+            for each in some:
+                each.tidy(moment)
         if self.focus is not None and self.focus[0] <= now.timestamp():
             await self.open_door()
         due = self.pings.due(now.timestamp())
@@ -494,8 +486,11 @@ class Alarms:
         place = await self.place(one["channel"])
         guild = place.guild.id if place is not None and place.guild is not None else 0  # in private there is no page to bring
         if (at.month, at.day, at.hour, at.minute) == (1, 1, 0, 0) and year.phase(now.date()) == "first" and guild:
-            page, view = self.anywhere.together.turn(guild)
-            self.day.turn(guild, "first", now.timestamp())
+            page, view = self.anywhere.together.turn(guild, now)
+            shown, when = self.day.turned.get(str(guild), ("", 0.0))
+            page = "" if shown == "first" and now.timestamp() - when < year.GREETED else page  # somebody was faster than the clock
             opening = "🎆🎆🎆 **Midnight!** Everybody hug the person next to you, or your charger." if now.timestamp() - one["at"] < 300 else f"🎆 Midnight was <t:{int(one['at'])}:R>, and I was away. I ran, and the confetti is a little crumpled."
-            words = f"{opening}\n{page}"[:2000]
+            words = f"{opening}\n{page}".strip()[:2000]
         await self.ping(one, words, view)
+        if view:  # not before, or a second try comes without the page
+            self.day.turn(guild, "first", now.timestamp())

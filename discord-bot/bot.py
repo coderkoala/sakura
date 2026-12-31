@@ -631,10 +631,12 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         if mine and when == "first":
             self.day.turn(message.author.id, "greeted", now.timestamp())
         line = play.pick(lines).format(said=named and named[0], who=guard.name(message.author.display_name), year=coming, at=int(datetime(coming, 1, 1).timestamp()))
-        words, view = self.anywhere.together.turn(place)
+        words, view = self.anywhere.together.turn(place, now)
         shown, at = self.day.turned.get(str(place), ("", 0.0))
         first_days_over, just_now = now.month == 1 and now.day > 1, now.timestamp() - at < year.GREETED
-        if shown == when and (first_days_over or just_now):  # eight friends greet her, and one page is enough. After the first day the button still has it
+        if at > now.timestamp():  # the clock was put back over midnight: the new page has been here, and the old one does not come again
+            words = ""
+        elif shown == when and (first_days_over or just_now):  # eight friends greet her, and one page is enough. After the first day the button still has it
             words = ""
         else:
             self.day.turn(place, when, now.timestamp())
@@ -680,6 +682,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             words = f"⏳ <t:{int(datetime(now.year + 1, 1, 1).timestamp())}:R>! {play.pick(year.SOON)}"
         elif (there := IN_TOWN.fullmatch(said)) and (zone := year.zone_of(there["town"])):
             words = year.elsewhere(there["town"].strip().title(), zone, now, bool(there["new"]))
+        elif (asked := UNTIL.fullmatch(said)) and re.fullmatch(rf"(?:the )?(?:new )?(?:year )?{now.year}", asked["what"].strip(" .!?"), re.I):
+            words = f"{now.year} is here already. It came <t:{int(datetime(now.year, 1, 1).timestamp())}:R>, and it wiped its shoes. 🌸"
         elif (asked := UNTIL.fullmatch(said)) and (at := reminders.moment(year.counted(asked["what"], now), now)):
             stamp = int(at.timestamp())
             words = f"⏳ <t:{stamp}:R>. On your clock that is <t:{stamp}:F>."
@@ -773,7 +777,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         text = new["text"]
         if play.HEAVY.search(text):
             await self.reply(message, play.held(text))
-        elif feelings.is_sad(text) or museum.REAL.search(text):
+        elif feelings.is_sad(text) or feelings.is_real(text):
             await self.reply(message, museum.REASON.format(who=guard.name(who.display_name)))
         elif play.TOUCHY.search(text) or guard.is_mean(text):
             await self.reply(message, museum.DODGE)

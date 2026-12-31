@@ -65,9 +65,7 @@ class Questions(Kept):
         return True
 
     def leave(self, who: int) -> None:
-        new = {channel: {**one, "answers": {each: said for each, said in one["answers"].items() if each != str(who)}} for channel, one in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({channel: {**one, "answers": {each: said for each, said in one["answers"].items() if each != str(who)}} for channel, one in self.kept.items()})
 
     def show(self, channel: int) -> str:
         one = self.kept[str(channel)]

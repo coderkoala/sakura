@@ -16,7 +16,6 @@ from widgets import NOBODY, Gathering, OneText, whisper
 SECONDS, BEAT, EACH = 180.0, 5.0, 3  # how long she waits for words, how long between two parts of the story, words from one person
 ASKS = re.compile(r"\W*(?:(?:please |can we |let'?s |i want to |we want to )?(?:start|play|begin|do|(?:tell|give) (?:me|us)|write) )?(?:a |the |another |one more )?(?:(?:story|stories) with (?:the )?(?:holes|gaps|blanks)|(?:fill|fill in) the (?:holes|gaps|blanks)|mad ?libs?)(?: (?:please|again|with us|now))*\W*", re.I)
 IN_A_SERVER = "For that I need several people who do not know what the others wrote. Ask me in a server. 🕳️"
-NOT_FUNNY = re.compile(r"\b(?:cancer|tumou?rs?|(?:ill|sick)ness|diseases?|covid|funerals?|corpses?|graves?|blood\w*|guns?|rifles?|bullets?|knif\w+|bombs?|terror\w*|hitler|nazis?|slaves?|refugees?|murder\w*|rap(?:e|es|ed|ist)|prostitut\w*|penis\w*|dicks?|vagina\w*|boobs?|tits?|breasts?|arse\w*|ass(?:hole)?|porn\w*|nudes?|orgasms?|moan\w*|condoms?|dildos?|jews?|jewish|hindus?|christians?|buddhists?|gays?|lesbians?|trans)\b", re.I)  # with a story around it that nobody chose
 KINDS = {  # what she asks for, an example, whether it is a whole sentence, and what she takes when nobody gives her one
     "animal": ("An animal", "goose", False, ("hedgehog", "goose", "moth", "llama")),
     "kitchen": ("Something from a kitchen", "sieve", False, ("sieve", "egg timer", "wooden spoon", "lid without a pot")),
@@ -113,12 +112,12 @@ class Holes(Gathering):
         taken = {hole for each, hole in self.asked.items() if each != who}
         return next((each for each in free if each not in taken), free[0] if free else "")
 
-    def refused(self, who: int, name: str, text: str) -> str:
-        """Why a word cannot go in, or nothing."""
-        if why := play.not_here(text) or (guard.NOT_HERE if guard.BAD.search(text) or play.TOUCHY.search(text) or bingo.SORE.search(text) or NOT_FUNNY.search(text) else ""):
+    def refused(self, who: int, name: str, text: str, whole: bool = False) -> str:
+        """Why a word cannot go in, or nothing. `whole`: a sentence, in which "you" is whoever rings the bell."""
+        if why := play.not_here(text) or (guard.NOT_HERE if guard.is_rude(text) or play.TOUCHY.search(text) or guard.NOT_FUNNY.search(text) else ""):
             return why
         people = {self.bot.settings.owner_name, name, *(each for seen in self.bot.day.seen for each in seen[3].values())}
-        if "<@" in text or bingo.KIN.search(text) or any(re.search(rf"\b{re.escape(each)}\b", text, re.I) for each in people if len(each) > 1):
+        if "<@" in text or bingo.KIN.search(re.sub(r"\byou\b", "we", text, flags=re.I) if whole else text) or any(re.search(rf"\b{re.escape(each)}\b", text, re.I) for each in people if len(each) > 1):
             return "No people, please: I know what happens in the story, and they do not. 🤫"
         return ""
 
@@ -130,19 +129,13 @@ class Holes(Gathering):
         if sum(each[0] == who for each in self.words.values()) >= EACH:
             return await whisper(interaction, f"You gave {EACH} already. Leave a hole for the others. 🌸")
         self.asked[who] = hole
-
-        async def put(sent: discord.Interaction, text: str) -> None:
-            await self.put(sent, hole, text)
-
-        await interaction.response.send_modal(OneText(KINDS[hole][0], f"For example: {KINDS[hole][1]}", put))
+        await interaction.response.send_modal(OneText(KINDS[hole][0], f"For example: {KINDS[hole][1]}", lambda sent, text: self.put(sent, hole, text)))
 
     async def put(self, interaction: discord.Interaction, hole: str, text: str) -> None:
-        if not await self.bot.anywhere.is_known(interaction):
-            return
         who, name = interaction.user.id, guard.name(interaction.user.display_name)
         if self.is_finished():
             return await whisper(interaction, "Too late, I am reading already. 📖")
-        if why := self.refused(who, name, text):
+        if why := self.refused(who, name, text, KINDS[hole][2]):
             return await whisper(interaction, why)
         if not (word := plain(hole, text)):
             return await whisper(interaction, "That does not fit into the hole. A few words at most, please. ✏️")

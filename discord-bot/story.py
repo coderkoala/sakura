@@ -52,9 +52,7 @@ class Stories(Kept):
 
     def leave(self, who: int) -> None:
         """The lines stay, or the others would lose their story. Whose they were is forgotten."""
-        new = {channel: [{**each, "who": NOBODY, "name": "somebody"} if each.get("who") == who else each for each in lines] for channel, lines in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({channel: [{**each, "who": NOBODY, "name": "somebody"} if each.get("who") == who else each for each in lines] for channel, lines in self.kept.items()})
 
     def finish(self, channel: int, text: str) -> str:
         """The story is over. Its text stays a while, for a picture: under this number."""

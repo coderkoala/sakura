@@ -236,17 +236,14 @@ class Turns(Kept):
 
     def unwish(self, who: int) -> bool:
         """Takes their wishes out of every tree. Whether there was one."""
-        new = {place: {**one, "wishes": {year: {each: wish for each, wish in wishes.items() if each != str(who)} for year, wishes in one["wishes"].items()}} for place, one in self.kept.items()}
-        if new == self.kept:
-            return False
-        self.write(new)
-        return True
+        before = self.kept
+        self.only({place: {**one, "wishes": {year: {each: wish for each, wish in wishes.items() if each != str(who)} for year, wishes in one["wishes"].items()}} for place, one in before.items()})
+        return self.kept is not before
 
     def leave(self, who: int) -> None:
         """Their wishes go. That somebody drew a slip stays, without who."""
-        new = {place: {**one, "wishes": {year: {each: wish for each, wish in wishes.items() if each != str(who)} for year, wishes in one["wishes"].items()}, **({"slips": {year: [0 if each == who else each for each in drew] for year, drew in one["slips"].items()}} if "slips" in one else {})} for place, one in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.unwish(who)
+        self.only({place: {**one, "slips": {year: [0 if each == who else each for each in drew] for year, drew in one["slips"].items()}} if "slips" in one else one for place, one in self.kept.items()})
 
     def show(self, place: int, now: datetime, tree: dict[str, Any]) -> str:
         """The page of today, or nothing on most other days."""

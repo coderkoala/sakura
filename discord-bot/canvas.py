@@ -96,11 +96,7 @@ class Canvas(Kept):
         return f"A cheerful storybook painting, {about}{light}, with all of these in one scene: {', '.join(each['word'] for each in one['wishes'])}"
 
     def tidy(self, now: float) -> None:
-        new = {place: one for place, one in self.kept.items() if now - one["at"] < STAYS}
-        if len(new) < len(self.kept):
-            self.write(new)
+        self.only({place: one for place, one in self.kept.items() if now - one["at"] < STAYS})
 
     def leave(self, who: int) -> None:
-        new = {place: {**one, "wishes": [each for each in one["wishes"] if each["who"] != who]} for place, one in self.kept.items()}
-        if new != self.kept:
-            self.write({place: one for place, one in new.items() if one["wishes"]})
+        self.only({place: {**one, "wishes": left} for place, one in self.kept.items() if (left := [each for each in one["wishes"] if each["who"] != who])})

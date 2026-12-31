@@ -128,11 +128,8 @@ class Poems(Kept):
         return None
 
     def tidy(self, now: float) -> None:
-        if len(left := {place: one for place, one in self.kept.items() if now - one["at"] < LASTS}) < len(self.kept):
-            self.write(left)
+        self.only({place: one for place, one in self.kept.items() if now - one["at"] < LASTS})
 
     def leave(self, who: int) -> None:
         """The lines stay, or the other would lose the poem. Whose they were is forgotten, and somebody else may go on."""
-        new = {place: {**one, "who": [each for each in one["who"] if each != who], "bells": [each for each in one["bells"] if each != who], "lines": [{**each, "who": NOBODY} if each["who"] == who else each for each in one["lines"]]} for place, one in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {**one, "who": [each for each in one["who"] if each != who], "bells": [each for each in one["bells"] if each != who], "lines": [{**each, "who": NOBODY} if each["who"] == who else each for each in one["lines"]]} for place, one in self.kept.items()})

@@ -10,8 +10,11 @@ from brain import Kept
 WEEK, DAY = timedelta(days=7).total_seconds(), 86400
 KEPT, ANSWERS = 21 * DAY, 7 * DAY  # how long a promise waits for its friend, and how long her question waits for an answer
 LONGEST, MOST_WORDS = 120, 20
-TENDER = re.compile(r"\b(?:weigh\w*|kilos?|kg|lbs|pounds|diet\w*|calor\w*|fat|fatter|slim\w*|thin(?:ner|nest)?|skinny|abs|gym|workouts?|fit|fitness|body|belly|muscles?|skin|beaut\w*|pretty|ugly|looks|health\w*|smok\w*|vap\w*|drink\w*|alcohol|beer|wine|sober|drugs?|doctors?|therap\w*|medic\w*|pills?|depress\w*|anxi\w*|ill|sick\w*|sleep\w*|eat\w*|sugar|money|sav(?:e|ing)s?|spend\w*|debts?|loans?|salary|rich|invest\w*|rent|bills?|rupees|dollars?|euros?)\b|[$€£₹]", re.I)
+TENDER = re.compile(r"\b(?:weigh\w*|kilos?|kg|lbs|pounds|diet\w*|calor\w*|fat|fatter|slim\w*|thin(?:ner|nest)?|skinny|abs|gym|workouts?|fit|fitness|body|belly|muscles?|skin|beaut\w*|pretty|ugly|looks|health\w*|smok\w*|vap\w*|drink\w*|alcohol|beer|wine|vodka|whiske?y|sober|drugs?|doctors?|therap\w*|medic\w*|pills?|depress\w*|anxi\w*|ill|sick\w*|sleep\w*|eat\w*|sugar|money|sav(?:e|ing)s?|spend\w*|debts?|loans?|salary|rich|invest\w*|rent|bills?|rupees|dollars?|euros?)\b|[$€£₹]", re.I)
 CLOSED = "The first week is over, and the list is closed."
+NOT_TENDER = re.compile(  # the same words about tea, plants and cake
+    r"\b(?:drink(?:s|ing)? (?:more |some |enough |a glass of |a cup of )?(?:water|tea|coffee|cocoa|juice|milk)(?! (?:and nothing|only|instead|for|until)\b)|sleep(?:s|ing)? through (?:the|an?|his|her|their|my) (?:alarm|film|movie|meeting|fireworks)|pretty (?:cup|cake|picture|card|garden|plant|stone|letter|hat)s?"
+    r"|sav(?:e|es|ing) (?:an?|the|our) (?:hedgehog|animal|day|seat|cat|dog|bird|snail|goose|world|tree|plant)|finds? money|rich (?:chocolate|cake|soup)|fits? (?:one|two|another) (?:more )?(?!sizes?|kilos?|kg|meals?)\w+|sick (?:plant|tree))\b", re.I)
 GENTLE = "That one is yours alone. About body, health and money I do not ask, so I have not kept it. Have you got a small, silly one as well? 🌸"
 WORD_OF = re.compile(r"\W*(?:(?:what is|what'?s|show(?: us| me)?|choose|let'?s choose|vote for) )?(?:the|our|a)? ?(?:word (?:of|for) (?:the|this) (?:new )?year|word (?:of|for) \d{4}|year'?s word)\W*", re.I)
 PROMISE = re.compile(r"\W*(?:(?:i (?:want to |would like to )?(?:have|make)|make|here is|write down|take) (?:a |my )?|my |(?:a |my )?(?=small|new))(?:small |new year['’]?s? )*(?:promise|resolution)(?: for (?:the|this) (?:new )?year| please)*\W*", re.I)
@@ -36,6 +39,10 @@ def a_word(text: str) -> str:
     """One word, or nothing."""
     said = text.strip(" .!?\"“”'*_")
     return said if re.fullmatch(r"[^\W\d_]{2,20}(?:-[^\W\d_]{2,12})?", said) else ""
+
+
+def is_tender(text: str) -> bool:
+    return bool(TENDER.search(NOT_TENDER.sub("do it", text)))
 
 
 class January(Kept):

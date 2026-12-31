@@ -40,9 +40,7 @@ class Capsules(Kept):
         self.write({**self.kept, which: {**self.kept[which], **new}})
 
     def leave(self, who: int) -> None:
-        new = {which: {**one, "letters": {each: letter for each, letter in one["letters"].items() if each != str(who)}} for which, one in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({which: {**one, "letters": {each: letter for each, letter in one["letters"].items() if each != str(who)}} for which, one in self.kept.items()})
 
 
 def opened(one: dict[str, Any]) -> str:

@@ -10,7 +10,6 @@ import crosses
 import fibs
 import gnome
 import guard
-import holes
 import play
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
@@ -74,13 +73,12 @@ class Hideout:
             one = kept.begin(interaction.guild_id or here, here, one.points)
         await self.turn_page(interaction, one)
 
-    @for_friends
     async def fib_goes_in(self, sent: discord.Interaction, which: str, text: str) -> None:
         kept, name = self.bot.fibs, guard.name(sent.user.display_name)
         one, names = kept.at(sent.channel_id, which), {self.bot.settings.owner_name, name, *(each for seen in self.bot.day.seen for each in seen[3].values())}
         if one is None:
             return await whisper(sent, fibs.GONE)
-        if why := guard.NOT_HERE if holes.NOT_FUNNY.search(text) and not play.HEAVY.search(text) else kept.refused(one, sent.user.id, text, names):
+        if why := kept.refused(one, sent.user.id, text, names):
             return await whisper(sent, why)
         kept.put(one, sent.user.id, name, text)
         await self.turn_page(sent, one)
@@ -125,8 +123,6 @@ class Hideout:
             return await whisper(interaction, "That is no place for a gnome.")
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             if why := play.not_here(text):
                 return await whisper(sent, why)
             place = sent.guild_id or sent.channel_id

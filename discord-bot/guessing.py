@@ -267,8 +267,6 @@ class Cards:
         await interaction.response.edit_message(content=f"🎯 It is in, with a blessing: “{one['text']}”" if what == "yes" else "Then not. I have forgotten it already. 🌸", view=None, allowed_mentions=NOBODY)
 
     async def hand_in_a_guess(self, interaction: discord.Interaction, text: str) -> None:
-        if not await self.anywhere.is_known(interaction):
-            return
         if bingo.people_in(text) or "@" in text:  # nobody else sees what a form brings
             return await whisper(interaction, f"About somebody else? Say it here in the channel, so that they can answer: \"Sakura, my guess: {text[:200]}\"")
         await interaction.response.defer(ephemeral=True, thinking=True)

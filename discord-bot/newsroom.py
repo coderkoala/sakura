@@ -98,8 +98,6 @@ class Newsroom:
             return await whisper(interaction, "There is no newspaper here yet. Say \"Sakura, the newspaper\"")
 
         async def put(sent: discord.Interaction, text: str) -> None:
-            if not await self.anywhere.is_known(sent):
-                return
             if why := play.not_here(text):
                 return await whisper(sent, why)
             if kept.out(sent.user.id):

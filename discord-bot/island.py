@@ -150,9 +150,7 @@ class Island(Kept):
 
     def leave(self, who: int) -> None:
         """The land stays, without the names that one person gave it, and without a word of who was there."""
-        new = {place: {**one, "went": {each: day for each, day in one["went"].items() if each != str(who)}, "fields": {field: {**each, "who": 0, "name": ""} if each["who"] == who else each for field, each in one["fields"].items()}} for place, one in self.kept.items()}
-        if new != self.kept:
-            self.write(new)
+        self.only({place: {**one, "went": {each: day for each, day in one["went"].items() if each != str(who)}, "fields": {field: {**each, "who": 0, "name": ""} if each["who"] == who else each for field, each in one["fields"].items()}} for place, one in self.kept.items()})
 
     def near(self, place: int, field: str) -> str:
         """The place of somebody else that can be seen from here, so that the two belong together."""
