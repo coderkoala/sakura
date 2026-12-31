@@ -97,6 +97,7 @@ ASKED = {
     "reminder.set": {"message": "tea", "when": "in 2 hours"},
     "renewals.add": {"item": "passport", "expires_on": "2031-05-01", "kind": "passport"},
     "repos.tidy": {"repo": "Atlas"},
+    "repos.commit": {"repo": "Atlas", "message": "Fix the total"},
     "repos.uncommit": {"repo": "Atlas"},
     "repos.follow": {"repo": "~/second"},
     "screen.copy": {"text": "some words"},
@@ -199,6 +200,9 @@ class CardTests(LibraryCase):
         for argv in (["init", "-qb", "main"], ["commit", "-q", "--allow-empty", "-m", "zero"], ["commit", "-q", "--allow-empty", "-m", "one"], ["branch", "done"]):
             subprocess.run(["git", *argv], cwd=repo, check=True)
         app = self.app
+        for name, value in (("user.name", "Me"), ("user.email", "me@example.org")):
+            subprocess.run(["git", "config", name, value], cwd=repo, check=True)
+        (repo / "changed.txt").write_text("new\n")
         app.records.add("repo", "Atlas", fields={"path": str(repo)})
         app.records.add("bill", "Internet", fields={"amount": 1500}, due="+3d")
         app.records.add("fact", "Capital of Bhutan?", fields={"answer": "Thimphu", "deck": "geography"})

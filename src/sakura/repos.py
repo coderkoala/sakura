@@ -1,11 +1,13 @@
 """The owner's repositories: how they stand, a week of work, notes for a release, what to look at before a review, a page to hand over,
 branches that are done, and errors that were solved before.
 
-Git is only read, with fixed arguments and never over the network, so "behind" means behind what was fetched last. The one thing that
-changes something deletes branches whose commits are all in the main branch, after the owner said yes to exactly those.
+Git runs with fixed arguments and never over the network, so "behind" means behind what was fetched last. What changes something asks
+first, for exactly that: a commit, taking the last one back, and deleting branches whose commits are all in the main branch.
 """
 
+import hashlib
 import json
+import os
 import re
 import shutil
 from datetime import date, datetime, timedelta
@@ -24,6 +26,7 @@ from .verify import VerificationResult
 PLACES = ("code", "Code", "projects", "Projects", "src", "dev", "git", "repos", "work", "Documents")  # where people keep code
 STALE_DAYS = 60
 MOST_REPOS, MOST_SHOWN = 40, 12_000
+MOST_READ = 4 * 1024 * 1024  # of changes, before a commit
 LASTING = {"main", "master", "develop", "dev", "trunk", "staging", "production", "gh-pages"}  # never listed as finished
 MARK = re.compile(r"\b(?:TODO|FIXME|XXX)\b")
 KINDS_OF_CHANGE = (("feat", "New"), ("fix", "Fixed"), ("perf", "Faster"), ("docs", "Documentation"))
@@ -484,6 +487,121 @@ def _uncommit_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[
     return VerificationResult(now == output["now_at"], "the branch is at the commit before" if now == output["now_at"] else "the branch is somewhere else")
 
 
+KEYS = re.compile(r"(?:^|/)(?:\.env(?:\.(?!example$|sample$|template$).+)?|id_[a-z0-9]+|.*\.(?:pem|key|p12|pfx|kdbx|age|pass)|credentials(?:\.json)?|\.netrc|secrets?\.(?:json|ya?ml|toml))$", re.I)
+
+
+def _to_commit(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    """What a commit would hold: the files that were named, else all that changed. A file with a key stays out, and so does a password in the text."""
+    try:
+        root, _ = find_repo(ctx, args.get("repo"))
+    except RecordError as exc:
+        raise CapabilityError(str(exc)) from exc
+    branch = (git(ctx, root, "branch", "--show-current") or "").strip()
+    if not branch:
+        raise CapabilityError(f"{root.name} is on no branch right now, so a commit could get lost")
+    folder = Path((git(ctx, root, "rev-parse", "--absolute-git-dir") or "").strip())
+    if any((folder / each).exists() for each in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")):
+        raise CapabilityError(f"a merge or rebase is not finished in {root.name}. Finish that first")
+    head = (git(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD") or "").strip()
+    if not head:
+        raise CapabilityError(f"{root.name} has no commit yet. The first one is for the owner")
+    if not all((git(ctx, root, "config", each) or "").strip() for each in ("user.name", "user.email")):
+        raise CapabilityError("git does not know the owner's name and address yet: git config user.name and user.email")
+    told = git(ctx, root, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", most=MOST_READ)
+    if told is None or len(told) >= MOST_READ:
+        raise CapabilityError(f"git does not say what changed in {root.name}")
+    changed = {each[3:]: each[:2] for each in told.split("\0") if len(each) > 3}
+    named = []
+    for each in args.get("files") or []:
+        path = Path(each).expanduser()
+        name = os.path.relpath(path if path.is_absolute() else root / path, root)
+        if name not in changed:
+            raise CapabilityError(f"{each} has not changed in {root.name}. Changed are: {', '.join(list(changed)[:20]) or 'none'}")
+        named.append(name)
+    files = sorted(set(named)) or sorted(changed)
+    if not files:
+        raise CapabilityError(f"nothing has changed in {root.name}, so there is nothing to commit")
+    if keys := [each for each in files if KEYS.search(each) or is_sensitive_path(root / each)]:
+        raise CapabilityError(f"{', '.join(keys[:5])} may hold a key or password, so it is not committed here. Name the other files in `files`")
+    if len(files) > 200:
+        raise CapabilityError(f"{len(files)} files have changed. That is too much to look over: name those that belong together")
+    prints = hashlib.sha256()
+    for name in files:
+        path = root / name
+        data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes() if path.is_file() else b"\0gone"
+        if len(data) > 20 * 1024 * 1024:
+            raise CapabilityError(f"{name} is larger than 20 MB. The owner commits such a file themselves")
+        prints.update(f"{name}\0{len(data)}\0".encode() + data)
+    new = [name for name in files if changed[name] == "??"]
+    old = git(ctx, root, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", *files, most=MOST_READ)
+    if old is None or len(old) >= MOST_READ:
+        raise CapabilityError("these changes are too large to look over, so a password in them could be missed. Name fewer files")
+    diff = "\n".join([old, *("\n".join(f"+{line}" for line in _new_text(root / name).split("\n")) for name in new)])
+    added = "\n".join(line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
+    if redact_secrets(added)[1]:
+        raise CapabilityError("a password or key stands in these changes, so they are not committed here. The owner looks at them first")
+    checks = _own_checks(ctx, root)
+    for path in checks:
+        prints.update(f"{path}\0".encode() + path.read_bytes())
+    return {"path": str(root), "branch": branch, "head": head, "files": files, "checks": [path.name for path in checks], "new": new, "left_out": sorted(set(changed) - set(files)), "print": prints.hexdigest(), "diff": diff}
+
+
+def _own_checks(ctx: CapabilityContext, root: Path) -> list[Path]:
+    """The programs that this repository runs at a commit. They run here too, and the question names them."""
+    told = run_process(["git", "-C", str(root), "rev-parse", "--git-path", "hooks"], timeout_s=15.0, env=dict(ctx.env), cancel_token=ctx.cancel_token)
+    if told.returncode != 0:
+        raise CapabilityError(f"git does not say which checks {root.name} runs at a commit")
+    folder = root / told.stdout.strip()
+    return [path for name in ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit") if (path := folder / name).is_file() and os.access(path, os.X_OK)]
+
+
+def _new_text(path: Path) -> str:
+    if path.is_symlink() or not path.is_file():
+        return ""
+    data = path.read_bytes()
+    if b"\0" in data:
+        return ""
+    if len(data) > MOST_READ:
+        raise CapabilityError(f"{path.name} is too long to look over. The owner commits such a file themselves")
+    return data.decode("utf-8", "replace")
+
+
+def _commit_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    it = _to_commit(args, ctx)
+    many = len(it["files"])
+    shown = clean(redact_secrets("\n".join(line for line in it["diff"].splitlines() if not line.startswith(("index ", "diff --git"))))[0])
+    return {"mutates": True, "effect": f"commit {many} file{'' if many == 1 else 's'} on {it['branch']} of {it['path']}: \"{args['message'].strip().splitlines()[0]}\"", "message": args["message"].strip(),
+            "files": [f"{name} (new)" if name in it["new"] else name for name in it["files"]], **({"left_out": it["left_out"][:20]} if it["left_out"] else {}), **({"runs": it["checks"]} if it["checks"] else {}),
+            "diff": shown if len(shown) <= 4000 else f"{shown[:4000]}\n... and {len(shown) - 4000} more characters: git diff shows them"}
+
+
+def _commit_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    it = _to_commit(args, ctx)
+    root = Path(it["path"])
+    if it["new"] and git(ctx, root, "--literal-pathspecs", "add", "--intent-to-add", "--", *it["new"]) is None:
+        raise CapabilityError("git did not take the new files")
+    # The checks of the repository run, as they would for the owner. What was staged besides stays staged and out of this commit.
+    env = {**ctx.env, "GIT_TERMINAL_PROMPT": "0", "GIT_EDITOR": "true"}
+    done = run_process(["git", "-C", str(root), "-c", "core.fsmonitor=false", "--literal-pathspecs", "commit", "--quiet", "--only", "-m", args["message"].strip(), "--", *it["files"]], timeout_s=100.0, env=env, cancel_token=ctx.cancel_token)
+    if done.returncode != 0:
+        if it["new"] and (git(ctx, root, "rev-parse", "HEAD") or "").strip() == it["head"]:
+            git(ctx, root, "--literal-pathspecs", "reset", "--quiet", "--", *it["new"])
+        why = clean(redact_secrets((done.stderr or done.stdout or done.error or "").strip())[0])[-1500:]
+        raise CapabilityError(f"git refused the commit{', perhaps by its own check (' + ', '.join(it['checks']) + ')' if it['checks'] else ''}: {why or 'it does not say why'}")
+    commit = (git(ctx, root, "rev-parse", "HEAD") or "").strip()
+    return {"path": it["path"], "branch": it["branch"], "commit": commit, "before": it["head"], "subject": args["message"].strip().splitlines()[0], "files": it["files"], "left_out": it["left_out"][:20],
+            "pushed": False, "_undo": [{"kind": "branch", "path": it["path"], "branch": it["branch"], "from": commit, "to": it["head"]}], "_undo_summary": f"commit \"{args['message'].strip().splitlines()[0]}\""}
+
+
+def _commit_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    root = Path(output["path"])
+    now = (git(ctx, root, "rev-parse", f"refs/heads/{output['branch']}") or "").strip()
+    parent = (git(ctx, root, "rev-parse", f"{output['commit']}^") or "").strip()
+    held = sorted((git(ctx, root, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", output["before"], output["commit"]) or "").strip("\0").split("\0"))
+    good = now == output["commit"] != output["before"] and parent == output["before"] and held == output["files"]
+    return VerificationResult(good, "the commit is there, with these files" if good else "the commit is not as it was asked for")
+
+
 def _to_follow(args: dict[str, Any], ctx: CapabilityContext) -> tuple[str, Path]:
     if ctx.records is None:
         raise CapabilityError("your local records are not available here")
@@ -550,6 +668,13 @@ def repo_capabilities() -> list[Capability]:
                    preview_fn=lambda args, ctx: {"mutates": True, "effect": "keep an eye on the repository {} in {}".format(*_to_follow(args, ctx))}, run_fn=_follow_run,
                    verify_fn=lambda ctx, args, output: VerificationResult(ctx.records.get(output["id"])["fields"]["path"] == output["path"], "it is written down"),
                    answer_fn=lambda ctx, args, output: f"I keep an eye on {output['name']} now. Ask: how are my repos?", phrases=("watch my repository", "keep an eye on", "add my repo", "track this repository"), timeout_s=20.0, on_shelf=True, log_fn=_quiet),
+        Capability(id="repos.commit", description="Commit changes in a git repository of the owner, for \"commit the fix\". All that changed, or only `files`. It is not pushed.",
+                   args={**which, "message": ArgSpec("text", "what was changed and why: a short first line, and more below an empty line if it needs that", required=True, max_length=4000),
+                         "files": ArgSpec("list[str]", "only these, by their path in the repository. Leave out for all that changed", max_items=200)},
+                   risk=frozenset({"modify"}), permission="make a commit in one repository", idempotency="not safe to repeat, though nothing is left to commit then", rollback="?undo, or repos.uncommit",
+                   preview_fn=_commit_preview, run_fn=_commit_run, verify_fn=_commit_verify, binding_fn=lambda args, ctx: "{path}|{branch}|{head}|{print}".format(**_to_commit(args, ctx)),
+                   answer_fn=lambda ctx, given, output: f"Committed on {output['branch']}: \"{output['subject']}\" ({output['commit'][:9]}). It is not pushed. ?undo takes it back, and the changes stay in the files.",
+                   phrases=("commit the fix", "commit my changes", "make a commit", "git commit", "commit this"), timeout_s=120.0, on_shelf=True, always_approval=True, log_fn=_quiet),
         Capability(id="repos.uncommit", description="Take back the last commit of a git repository; its changes stay in the files, ready to be committed again. For \"undo my last commit\". Not for one that was pushed.", args=which,
                    risk=frozenset({"modify"}), permission="move a branch back by one commit that was not pushed", idempotency="not safe to repeat: the next one would be taken back", rollback="git reset --soft COMMIT, with the commit from the preview",
                    preview_fn=_uncommit_preview, run_fn=_uncommit_run, verify_fn=_uncommit_verify, binding_fn=lambda args, ctx: "{path}|{branch}|{commit}".format(**_last_commit(args, ctx)),

@@ -78,6 +78,12 @@ def _split(text: str) -> list[str]:
         return shlex.split(re.sub(r"(?<=\w)'(?=\w)", r"\'", text))
 
 
+def _as_written(value: str, text: str) -> bool:
+    """Whether a text stands in the step just so, in any of the ways to quote it. Without quotes the line breaks, the spaces of a line and the quotes in it are gone."""
+    ways = (value, value.replace("'", "'\"'\"'"), value.replace("'", "'\\''"), re.sub(r'(["\\$`])', r"\\\1", value))
+    return any(each in text for each in ways)
+
+
 def parse_step(text: str, registry: CapabilityRegistry) -> tuple[Capability, dict[str, Any]]:
     """`git.status path=~/work` as a capability and its checked arguments."""
     try:
@@ -114,6 +120,9 @@ def parse_step(text: str, registry: CapabilityRegistry) -> tuple[Capability, dic
             if name in args:
                 raise ArgValidationError(f"argument {name!r} is given twice")
             args[name] = _typed(capability.args[name], name, value)
+            spec = capability.args[name]
+            if spec.type == "text" and not spec.as_json and ("\n" in text or capability.id.startswith("files.")) and not _as_written(value, text):
+                raise ArgValidationError(f"{name} would not arrive as it is written. Put all of {name}=... in single quotes, or call {capability.id} by itself, without a plan")
         return capability, capability.validate(args)
     except CapabilityError as exc:
         raise ArgValidationError(f"step {text!r}: {exc}") from exc

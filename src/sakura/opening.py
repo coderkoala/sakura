@@ -340,12 +340,46 @@ def _only_looks(command: str, cwd: str) -> str:
     return ""
 
 
+def _commits(command: str, cwd: str) -> str:
+    """`git add FILES && git commit -m "..."`: a tool does that, shows the changes first and can take it back."""
+    if re.search(r"[$`]", command):
+        return ""
+    words = shlex.shlex(command, posix=True, punctuation_chars=True)
+    words.whitespace_split, words.commenters = True, ""
+    try:
+        parts: list[list[str]] = [[]]
+        for word in words:
+            if word in ("&&", ";"):
+                parts.append([])
+            else:
+                parts[-1].append(word)
+    except ValueError:
+        return ""
+    folder, files, said = Path(cwd), [], []
+    for part in parts:
+        if part[:1] == ["cd"] and len(part) == 2:
+            folder = resolve_path(part[1], str(folder))
+            continue
+        if part[:2] == ["git", "-C"] and len(part) > 3:
+            folder, part = resolve_path(part[2], str(folder)), ["git", *part[3:]]
+        if part[:2] == ["git", "add"] and not said and len(part) > 2:
+            files += [] if set(part[2:]) & {".", "-A", "--all", "-u"} else [each for each in part[2:] if each != "--"]
+        elif part[:2] == ["git", "commit"] and not said and len(part) > 3 and len(part) % 2 == 0 and all(each in ("-m", "-am", "--message") for each in part[2::2]):
+            said = part[3::2]
+        elif part[:2] not in (["git", "log"], ["git", "status"]) or not said:
+            return ""
+    if not said:
+        return ""
+    args = {"repo": str(folder), "message": "\n\n".join(said).replace("\\n", "\n"), **({"files": files} if files else {})}
+    return f"repos.commit {json.dumps(args, ensure_ascii=False)}"
+
+
 def has_a_tool(command: str, cwd: str) -> str:
     """The calls that do what a shell command would, when it only makes folders, moves and renames files, or prints. "" for everything else.
 
     A shell command cannot be undone and needs the screen. Models write one all the same, now and then."""
-    if looks := _only_looks(command, cwd):
-        return looks
+    if found := _only_looks(command, cwd) or _commits(command, cwd):
+        return found
     if re.search(r"[$`*?<>|{}\[\]~#\\\n]|(?<!&)&(?!&)", command.replace("~/", "")) or any((each / ".git").exists() for each in (Path(cwd), *Path(cwd).parents)):
         return ""  # a project is moved about with its own tools
     made: set[Path] = set()

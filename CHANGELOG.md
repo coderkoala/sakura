@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Commit the fix with a good message": Sakura can make a commit. The question shows the files, the message, the changes and the checks that the repository runs. Files with keys and changes with a password in them are refused, nothing is pushed, and `?undo` takes the commit back.
+- Fixed: several lines for a file could arrive as one line when the change was a step of a plan.
 - Fixed: when a request needed a second step after a yes, Sakura could stop with an error in a conversation that had already begun.
 - A quiz that is stopped counts only the questions that were answered.
 - "What are my errands?" is answered at once.

@@ -242,6 +242,74 @@ class ReposCase(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD").strip(), done["taken_back"])
         self.assertEqual(self.git("status", "--porcelain").splitlines(), [" M a.py"])
 
+    def test_a_commit_in_the_shell_has_a_tool(self):
+        at = str(self.repo)
+        said = has_a_tool('git add a.py && git commit -m "Fix it\\n\\nIt was flat; now (1 - d) && more." && git log -2 --oneline', at)
+        self.assertEqual(json.loads(said.partition(" ")[2]), {"repo": at, "message": "Fix it\n\nIt was flat; now (1 - d) && more.", "files": ["a.py"]})
+        self.assertEqual(json.loads(has_a_tool(f"cd {at}; git commit -am 'Fix it'", "/").partition(" ")[2]), {"repo": at, "message": "Fix it"})
+        for command in ("git commit --amend -m x", "git add a.py", "git commit -m x && git push", "git commit -m $(id)", "git commit --no-verify -m x", "git commit -m x | sh", "git log && rm a.py"):
+            self.assertEqual(has_a_tool(command, at), "", command)
+
+    def commit_it(self, **args):
+        return self.app.executor.execute("repos.commit", {"repo": "Atlas", "message": "Fix the total\n\nIt was flat.", **args}, interactive_approver=lambda _payload: True)
+
+    def test_a_commit_asks_and_holds_what_was_named(self):
+        (self.repo / "a.py").write_text("x = 2\n")
+        (self.repo / "new [1].py").write_text("y = 1\n")
+        (self.repo / "other.py").write_text("z = 1\n")
+        self.git("add", "other.py")
+        self.assertEqual(self.app.executor.execute("repos.commit", {"repo": "Atlas", "message": "m"}, actor="user", source="cli").status, "approval_required")
+        done = self.commit_it(files=["a.py", "new [1].py"])
+        self.assertEqual((done.status, done.error or ""), ("succeeded", ""))
+        self.assertEqual((done.output["files"], done.output["left_out"]), (["a.py", "new [1].py"], ["other.py"]))
+        self.assertEqual(self.git("log", "-1", "--format=%an|%B").strip(), "Me|Fix the total\n\nIt was flat.")
+        self.assertEqual(self.git("status", "--porcelain").splitlines(), ["A  other.py"], "what was staged besides stays so")
+        self.run_it("undo.last")
+        self.assertEqual(self.git("log", "-1", "--format=%s").strip(), "feat: first")
+        self.assertEqual((self.repo / "a.py").read_text(), "x = 2\n")
+
+    def test_a_commit_of_everything_with_a_deleted_file(self):
+        self.commit("b.py", "y = 2\n", "second")
+        (self.repo / "b.py").unlink()
+        (self.repo / "c.py").write_text("c = 1\n")
+        self.assertEqual(self.commit_it().output["files"], ["b.py", "c.py"])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertIn("nothing has changed", self.commit_it().error)
+
+    def test_no_password_gets_into_a_commit(self):
+        before = self.git("rev-parse", "HEAD")
+        (self.repo / ".env").write_text("A=1\n")
+        self.assertIn(".env may hold a key", self.commit_it().error)
+        (self.repo / ".env").unlink()
+        secret = "ghp_" + "a1B2" * 9
+        for name in ("a.py", "new.py"):
+            (self.repo / name).write_text(f"token = '{secret}'\n")
+            refused = self.commit_it(files=[name])
+            self.assertIn("a password or key stands in these changes", refused.error)
+            self.assertNotIn(secret, str(refused.to_dict()))
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+
+    def test_the_yes_is_for_these_changes(self):
+        (self.repo / "a.py").write_text("x = 2\n")
+        asked = self.app.executor.execute("repos.commit", {"repo": "Atlas", "message": "m"})
+        record = self.app.approvals.get(asked.approval_id)
+        self.app.approvals.approve(record["id"], record["args_digest"])
+        (self.repo / "a.py").write_text("x = 3\n")
+        self.assertNotEqual(self.app.executor.execute("repos.commit", {"repo": "Atlas", "message": "m"}, approval_id=asked.approval_id).status, "succeeded")
+        self.assertEqual(self.git("log", "-1", "--format=%s").strip(), "feat: first")
+
+    def test_the_checks_of_a_repository_run_and_are_named(self):
+        hook = self.repo / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\necho the linter says no >&2\nexit 1\n")
+        hook.chmod(0o755)
+        (self.repo / "new.py").write_text("y = 1\n")
+        asked = self.app.executor.execute("repos.commit", {"repo": "Atlas", "message": "m"})
+        self.assertIn("pre-commit", str(asked.to_dict()))
+        refused = self.commit_it()
+        self.assertIn("the linter says no", refused.error)
+        self.assertEqual(self.git("status", "--porcelain").strip(), "?? new.py", "as it was before")
+
     def test_wanting_it_back_points_to_her_own_undo(self):
         now = datetime.now(timezone.utc)
         last = {"summary": "take back the commit", "created_at": now.isoformat()}

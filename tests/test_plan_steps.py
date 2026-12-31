@@ -33,6 +33,17 @@ class PlanStepTests(unittest.TestCase):
         shown = self.preview("plan.run", {"steps": ['records.add kind=bill title=Invoice 4471 fields={"amount": 18500, "currency": "NPR", "due": "2027-01-12"}', "reminder.set message=Invoice when=2027-01-10 09:00"]})
         self.assertEqual((shown["steps"][0]["amount"], shown["steps"][0]["due"][:10]), (18500, "2027-01-12"))
 
+    def test_a_text_for_a_file_arrives_as_it_is_written(self):
+        """Lines of a README without quotes became one line, and the yes was given to that."""
+        path = self.home / "README.md"
+        for text in ("# Shop\n\n## Discount\nDon't add \"tax\".", "two  spaces", "plain words", 'a "quoted" $word \\ here'):
+            step = format_step(self.app.registry.get("files.write"), {"path": str(path), "text": text})
+            self.assertEqual(parse_step(step, self.app.registry)[1]["text"], text)
+        for step in (f"files.write path={path} text=# Shop\n\n## Discount", f"files.edit path={path} old=# Shop new=# Shop\n## Discount", f"files.edit path={path} old=x new=a  b"):
+            with self.assertRaisesRegex(CapabilityError, "in single quotes, or call files"):
+                parse_step(step, self.app.registry)
+        self.assertEqual(parse_step(f"files.write path={path} text=plain words", self.app.registry)[1]["text"], "plain words")
+
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")
         self.assertEqual((done.status, self.app.records.list("bill")[0]["next_due"]), ("succeeded", "2027-01-12"))

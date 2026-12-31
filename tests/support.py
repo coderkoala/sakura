@@ -58,7 +58,8 @@ def make_config(server_url: str, *, model: str = "model-a", provider_id: str = "
 
 # Tests must not look through the home folder of whoever runs them. The one that is about this puts it back.
 planner.named = lambda words, most=4: []
-CODE_FOLDERS = repos.code_folders
+CODE_FOLDERS = getattr(repos, "real_code_folders", repos.code_folders)  # this file is loaded as support and as tests.support
+repos.real_code_folders = CODE_FOLDERS
 repos.code_folders = lambda cwd: []  # nor through their projects
 
 
