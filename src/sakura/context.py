@@ -37,6 +37,7 @@ CLAIMS = re.compile(
     r"(?<!shall )(?<!should )(?<!could )(?<!can )(?<!may )(?<!would )(?<!if )(?<!did )(?<!once )(?<!when )(?<!before )\bI(?:'ve| have)? (?:just |now |already )?(?:set|added|moved|cancelled|canceled|saved|logged|deleted|removed|renamed|sent|created|scheduled)\b"
     r"|\bI(?:'ll| will) remind you\b"
     r"|^(?:Done|Added|Saved|Logged|Moved|Cancelled|Deleted|Reminder set)\b"
+    r"|^(?:Noted|Recorded|Written down)\b(?= *(?:[—–:.,!-]|$))"
     # Nepali says who did it in the verb: गरें "I did", थपिदिएँ "I added it for you", सम्झाउनेछु "I will remind".
     r"|(?:सेट|सुरक्षित|सेभ|रद्द|डिलिट|थप|दर्ता|सिर्जना|नोट|लग) ?(?:गरें|गरेँ|गरिदिएँ|गरिदिएं|गरिदिएको छु|गरेको छु|गरिसकें|गरिसकेँ|गरियो)(?![\u0900-\u0963])"
     r"|(?:थपें|थपेँ|थपिदिएँ|हटाएँ|हटाएं|हटाइदिएँ|मेटाएँ|मेटाएं|मेटाइदिएँ|सारें|सारेँ|सारिदिएँ|राखें|राखेँ|राखिदिएँ|पठाएँ|पठाएं|पठाइदिएँ|सम्झाउनेछु|सम्झाइदिनेछु|सम्झाइदिन्छु)(?![\u0900-\u0963])",

@@ -1513,6 +1513,27 @@ KIN_WORDS = r"(?:(?:grand|step)?(?:mother|father|son|daughter)|mum|mom|dad|ma|ba
 JUST_SPOKE = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:called|phoned|rang|visited|spoke (?:to|with)|talked (?:to|with)|met) (?:my )?(?P<who>{KIN_WORDS}|(?-i:[A-Z][a-z]+(?: [A-Z][a-z]+)?))(?: (?:just now|today|this (?:morning|evening)|tonight))?\s*(?:[,.;:!]|and\b|because\b)\s*(?P<rest>\S.{{3,}})", re.I | re.S)
 
 
+def number_unsaid(said: str, capability_id: str, args: dict[str, Any]) -> str:
+    """ "I have a headache" names no number, and a model wrote down a three."""
+    if capability_id != "records.log" or args.get("kind") != "symptom" or args.get("value") in (None, "") or re.search(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b", said, re.I):
+        return ""
+    return "the user named no number for how bad it is: leave `value` out, and do not guess one. Afterwards you may ask for it, from 1 to 10"
+
+
+A_MEDICINE = re.compile(r"\b(?:vitamins?|pills?|tablets?|medicines?|medication|meds|supplements?|antibiotics?|painkillers?|drops|syrup|inhaler|insulin|iron|zinc|magnesium|calcium|omega|probiotics?|melatonin|creatine|aspirin|ibuprofen|paracetamol|acetaminophen|cetirizine|loratadine|omeprazole|metformin|amoxicillin|levothyroxine|statins?)\b", re.I)
+
+
+def took_meant(text: str, medicines: list[str]) -> str:
+    """ "I took my vitamin D": noted at once, also the first time. She said that there was no record, and noted nothing."""
+    if not (what := took(text)):
+        return ""
+    what = found[0] if (found := re.search(re.escape(what), text, re.I)) else what  # as it was written: vitamin D
+    there = [title for title in medicines if set(re.findall(r"\w+", what.lower())) <= set(re.findall(r"\w+", title.lower()))]
+    if not there and not A_MEDICINE.search(what):  # "I took the bus"
+        return ""
+    return f"Sakura: the user took this just now. Call records.log with what={(there[0] if len(there) == 1 else what[:1].upper() + what[1:])!r}{'' if there else ' and kind=medicine: that begins it'}. Do not offer it: call it."
+
+
 def spoke_meant(text: str) -> str:
     """ "I just called my grandmother, she wants pictures of the garden": two things to keep, and a model looks for pictures."""
     if not (found := JUST_SPOKE.fullmatch(text.replace("’", "'"))) or text.rstrip().endswith("?"):

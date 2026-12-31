@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: "I slept 6 hours", typed, was answered with "Noted" and not saved. Now she asks how you feel and keeps both. An answer that begins with "Noted" though nothing was kept is marked as such.
+- No number is made up for a pain, and "I took my vitamin D" is kept the first time, too.
 - "Make it shorter" changes the draft that was just written. Before, a second one could lie beside it in the outbox. A mail no longer ends with "[Owner]".
 - News about a person, such as a move, is kept on their card, and what is still to come with them stands under "Ahead".
 - Filament is counted: "I have a new spool of PETG, 1 kg", and after "I printed the bracket" Sakura offers to take off the grams that the slicer wrote into the file.

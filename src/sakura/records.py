@@ -529,7 +529,7 @@ def line(item: dict[str, Any], today: date) -> str:
         parts.append(f"page {item['page']:g}" + (f" of {fields['length']:g}" if fields.get("length") else ""))
     if "latest" in item:
         change = item["change_30_days"]
-        unit = fields.get("unit") or fields.get("currency") or ""
+        unit = fields.get("unit") or fields.get("currency") or ("of 10" if item["kind"] == "symptom" else "")
         parts.append(money(item["latest"], unit) + (f" ({'+' if change >= 0 else ''}{money(change, unit).removesuffix(unit).strip()} in 30 days)" if change is not None else ""))
     if "change_percent" in item:
         parts.append(f"{item['change_percent']:+g}% since the last run" + (", worse" if item["worse"] else ""))

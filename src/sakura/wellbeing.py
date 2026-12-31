@@ -511,6 +511,9 @@ def _note_values(args: dict[str, Any], ctx: CapabilityContext) -> tuple[dict[str
     new = {key: float(args[key]) if key == "sleep_hours" else args[key] for key in (*METRICS, "note") if args.get(key) is not None}
     if new.get("sleep_hours", 0) > 24:
         raise CapabilityError("a night has no more than 24 hours")
+    if old is None and "mood" not in new and "sleep_hours" in new:
+        raise CapabilityError(f"not noted yet. Answer what they said first, in a few words. The first note of a day needs how they feel, too. Say that the {new['sleep_hours']:g} hours are not written down yet, and ask how they feel today from 1 (bad) to 5 (very good). "
+                              f"With their number call this again with mood and sleep_hours={new['sleep_hours']:g}")
     if old is None and "mood" not in new:
         raise CapabilityError("nothing is noted. Answer what they said first, kindly and like a person. Only then may you offer to note today from 1 (bad) to 5 (very good)")
     if not new:

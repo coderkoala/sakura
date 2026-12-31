@@ -14,7 +14,8 @@ from sakura.money import outlook
 from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
 from sakura.history import about_lines
-from sakura.said import filament_meant, project_meant, redraft_meant
+from sakura.said import filament_meant, number_unsaid, project_meant, redraft_meant, took_meant
+from sakura.context import CLAIMS
 from sakura.workshop import amount
 from tests.support import make_app
 
@@ -123,6 +124,32 @@ class PlanStepTests(unittest.TestCase):
         self.assertEqual(note("Likes tea, hates coffee. Moving to Pokhara in March 2027."), "Likes tea, hates coffee. Moving to Pokhara in March 2027.")
         self.assertEqual(note("Has a cat"), "Likes tea, hates coffee. Moving to Pokhara in March 2027.\nHas a cat")
         self.assertIn("\nHas a cat\n", note("Has a catalogue of birds") + "\n", "a part of a word is not the same")
+
+    def test_a_number_where_its_text_is_wanted(self):
+        alone = self.app.executor.execute("wellbeing.add", {"sleep_hours": 6}, interactive_approver=lambda _payload: True)
+        self.assertIn("the 6 hours are not written down yet", alone.error)
+        done = self.app.executor.execute("wellbeing.add", {"sleep_hours": 6, "mood": 3}, interactive_approver=lambda _payload: True)
+        self.assertEqual((done.status, done.args["sleep_hours"]), ("succeeded", "6"))
+        for wrong in (True, None, [6], float("nan")):
+            with self.assertRaises(CapabilityError):
+                self.app.registry.get("wellbeing.add").validate({"sleep_hours": wrong})
+
+    def test_no_number_is_made_up_for_a_pain(self):
+        headache = {"kind": "symptom", "what": "Headache", "value": "3"}
+        self.assertIn("leave `value` out", number_unsaid("I have a headache since this morning", "records.log", headache))
+        for text in ("I have a headache, 3 of 10", "My headache is a seven", "headache, three"):
+            self.assertEqual(number_unsaid(text, "records.log", headache), "", text)
+        self.assertEqual(number_unsaid("I have a headache", "records.log", {"kind": "symptom", "what": "Headache"}), "")
+
+    def test_what_was_taken_is_noted_the_first_time_too(self):
+        self.assertIn("what='Vitamin D' and kind=medicine", took_meant("I took my vitamin D", []))
+        self.assertNotIn("kind=", took_meant("I took my vitamin D", ["Vitamin D"]))
+        self.assertEqual(took_meant("I took the bus", []), "")
+
+    def test_noted_is_a_claim(self):
+        for text in ("Noted — 6 hours is a bit short.", "Noted.", "Recorded: 6 hours"):
+            self.assertTrue(CLAIMS.search(text), text)
+        self.assertFalse(CLAIMS.search("Noted authors of that time were few."))
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

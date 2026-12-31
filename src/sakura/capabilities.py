@@ -159,6 +159,8 @@ class ArgSpec:
     def validate(self, name: str, value: Any) -> Any:
         if self.type == "json":  # checked as a whole, by `normalize_fn`
             return value
+        if self.type == "str" and isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and abs(value) != float("inf"):
+            value = str(value)  # sleep_hours=6: a model writes a number where the text of one is wanted
         if self.type == "str":
             if not isinstance(value, str):
                 raise ArgValidationError(f"argument {name!r} must be a string")
