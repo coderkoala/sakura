@@ -425,6 +425,26 @@ class UndoTests(unittest.TestCase):
         for text in ("What does the weather station still need?", "My mother needs a rest", "The weather station needs to be tested", "Did I start a project?", "I started a book"):
             self.assertEqual(said.project_meant(text, builds), "", text)
 
+    def test_a_thing_that_is_built_is_a_project_too(self):
+        for text in ("I am building a weather station with an ESP32 and a BME280", "I'm building an amplifier"):
+            self.assertIn("kind=build", said.project_meant(text, []), text)
+        for text in ("I am building a docker image", "I am building an app", "Am I building a bird box?", "I'm building on that", "I am making a cake"):
+            self.assertEqual(said.project_meant(text, []), "", text)
+
+    def test_parts_that_are_told_are_counted(self):
+        for text, what in (("I have ten 220 ohm resistors", "ten 220 ohm resistors"), ("I bought 3 rolls of solder.", "3 rolls of solder"), ("I've got 12 ESP32 boards in the blue drawer", "12 ESP32 boards")):
+            self.assertIn(f"stock_in, what=[{what!r}]", said.parts_meant(text), text)
+        self.assertIn("stock_out, what=['two of the 220 ohm resistors']", said.parts_meant("I used two of the 220 ohm resistors"))
+        for text in ("Do I have a 220 ohm resistor?", "I have two meetings", "I have a switch", "I have ten resistors that smell burnt, why?", "I ordered ten resistors", "I used two eggs"):
+            self.assertEqual(said.parts_meant(text), "", text)
+
+    def test_no_pronoun_is_guessed_from_a_name(self):
+        for text in ("Mina helped me with the soldering. What would be a nice thank you?", "What present for Alex?", "Priya is coming to dinner on Saturday, what should I cook?", "I had lunch with Sam"):
+            self.assertIn("they", said.pronoun_unsaid(text), text)
+        for text in ("Mina helped me, what does she like?", "My sister Mina is coming", "I meet him on Friday, call Monday", "What is the capital of France?", "Tell me about March"):
+            self.assertEqual(said.pronoun_unsaid(text), "", text)
+        self.assertEqual(said.pronoun_unsaid("Priya is coming to dinner", "Her name is Priya"), "")
+
     def test_a_part_comes_with_its_number(self):
         found = self.app.executor.execute("records.add", {"kind": "part", "title": "ESP32"}, actor="model", source="model", ctx=self.app.executor.context())
         self.assertIn("records.stock_in", found.error)

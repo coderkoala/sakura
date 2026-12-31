@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "I have ten 220 ohm resistors" and "I used two of them" are counted at once after your yes, and "I am building a weather station" begins the project. Sakura only offered it before.
+- Sakura does not guess "he" or "she" from a name: until you say it, somebody is "they".
 - "Is my server at 192.168.1.20 reachable?" asks a computer in your own network whether it is there, and says what it offers (`network.reach`). Nothing out on the internet is asked.
 - "I did 20 push-ups" is counted, as are pull-ups, sit-ups, squats and others; "how many push-ups did I do this week?" gives the sum.
 - What uses the most memory has its name, also when the file of the program is only called after its version.

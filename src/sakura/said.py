@@ -1388,7 +1388,13 @@ def letter_meant(text: str) -> str:
     return f"Sakura: call drafts.write now with to={found['who'].capitalize()!r}. Do not look for a contact, and do not ask for a name or an address: the owner fills it in. Write only what the owner told, without made-up details, and show the whole text in the answer." if found else ""
 
 
-BEGINS = re.compile(r"\W*(?:(?:today|yesterday) )?(?:i|we)(?:'ve| have|'m| am| are|'re)? (?:just )?(?:start(?:ed|ing)|beg[au]n|beginning|building|making) (?:(?:a|an|my|on|with|to build) )*(?:new )*(?:hobby )?(?:project|build)\b(?!.*\?)", re.I)
+BEGINS = re.compile(r"\W*(?:(?:today|yesterday) )?(?:i|we)(?:'ve| have|'m| am| are|'re)? (?:just )?(?:start(?:ed|ing)|beg[au]n|beginning|building|making) (?:(?:a|an|my|on|with|to build) )*(?:new )*(?:hobby )?(?:project|build)\b(?!.*\?)"
+                    r"|\W*(?:i'm|i am|we're|we are) (?:now |currently )?building (?:a|an|my|our) (?!.*\b(?:docker|image|app|website|site|api|package|release|team|case|career|habit|routine|list|house|kernel|binary)\b)[^?]+$", re.I)
+_PART = (r"(?:resistors?|capacitors?|leds?|diodes?|transistors?|screws?|bolts?|washers?|dowels?|boards?|esp32s?|arduinos?|raspberry pis?|sensors?|servos?|motors?|relays?|switches|switch|connectors?|headers?|jumper wires?|magnets?|bearings?|breadboards?|potentiometers?"
+         r"|(?:rolls?|spools?) of (?:solder|filament|pla|petg|abs|wire))")
+_SO_MANY = r"(?:\d{1,5}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|a dozen|a hundred)"
+STOCK = re.compile(rf"\W*i(?:'ve| have)?(?: just| also| still)*(?: got| bought| ordered)? (?P<what>(?!an? ){_SO_MANY} (?:[\w.,Ωµ/-]+ ){{0,4}}?{_PART})(?: left)?(?P<where> (?:in|on) (?:the|my) [\w ]{{2,40}})?\W*", re.I)
+USED_UP = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:used(?: up)?|soldered in|took) (?P<what>{_SO_MANY}(?: of (?:the|my))? (?:[\w.,Ωµ/-]+ ){{0,4}}?{_PART})(?P<for> for (?:the|my) [\w ]{{2,40}})?\W*", re.I)
 STILL_NEEDS = re.compile(r"(?!.*\?)\W*(?:for )?(?:the |my |our )?(?P<what>[\w' -]{2,60}?),? (?:(?:still|also) needs?|needs?|(?:i|we) (?:still|also) need) (?!to\b)(?P<parts>\S.*)", re.I)
 
 
@@ -1418,6 +1424,30 @@ def protected_meant(text: str, here: Path) -> str:
     """A file with keys that was named. The search leaves it out, and then a model says that it does not exist."""
     named = [each for each in dict.fromkeys(re.findall(r"(?<!\S)[\w./~-]*\.[\w.-]*\w", text)) if is_sensitive_path(each) and resolve_path(each, str(here)).is_file()]
     return f"Sakura: {', '.join(named)} is there, but it is protected, because it may hold keys or passwords: you cannot read it or search in it. Say so in one sentence, and that the user can open it in their own editor. Look for nothing." if named else ""
+
+
+_NAMED = r"(?P<name>[A-Z][a-z]{2,20})"
+SOMEBODY = (re.compile(rf"(?:^|[.!?,] ){_NAMED} (?:is coming|is visiting|helped|lent|gave|said|told|asked|wants?|likes?|loves?|hates?|invited|called|wrote|sent|needs?|and I|has (?:a |his |her )?(?:birthday|invited|asked|moved)|turns)\b"),
+            re.compile(rf"\b(?:with|from|call|thank|invite|visit|meet|tell|ask|gift for|present for|give|gave|lent|owe|owes|cook for|write to|about) {_NAMED}\b"))
+_NO_NAME = frozenset("Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December English Nepali German French Spanish The This That What Who How Can Could Please Sakura Google Mum Mom Dad Nobody Somebody Everybody Everyone Someone It They We You He She".split())
+
+
+def pronoun_unsaid(text: str, before: str = "") -> str:
+    """Somebody is named, and nobody has said "he" or "she". A model guesses it from the name, whatever its general rules say."""
+    names = list(dict.fromkeys(found["name"] for each in SOMEBODY for found in each.finditer(text) if found["name"] not in _NO_NAME))
+    if not names or re.search(r"\b(?:he|she|him|her|hers|his|mother|father|mum|mom|dad|sister|brother|wife|husband|son|daughter|aunt|uncle|girlfriend|boyfriend|mrs?|ms)\b", f"{before} {text}", re.I):
+        return ""
+    return f"Sakura: the user has not said whether {' or '.join(names)} is a he or a she, and a name does not tell. When you speak of them, write \"they\", \"them\" and \"their\", or the name. Do not mention this."
+
+
+def parts_meant(text: str) -> str:
+    """ "I have ten 220 ohm resistors" is told to be kept. A model only offers to do it, and then does not know them in the next conversation."""
+    came, gone = STOCK.fullmatch(text), USED_UP.fullmatch(text)
+    if came and not re.search(r"\bordered\b", text, re.I):
+        return f"Sakura: the user tells what is in their stock of parts. Write it down now with records.stock_in, what=[{came['what']!r}]{', and the place' if came['where'] else ''}. Do not offer it: call it."
+    if gone:
+        return f"Sakura: the user tells what they used up. Take it off their stock now with records.stock_out, what=[{gone['what']!r}]. Do not offer it: call it. When nothing is noted of it, say so in one sentence."
+    return ""
 
 
 def project_meant(text: str, builds: list[str]) -> str:
