@@ -1872,12 +1872,16 @@ def led_meant(text: str, before: str = "") -> str:
 SO_MANY = re.compile(r"\b(?:quiz|test|ask|examine) me\b[^.?!]*?\b(?P<n>one|a single|two|three|four|five|ten|\d{1,2}) (?:quick |short )?(?:questions?|cards?)\b", re.I)
 
 
+QUIZ_ME = re.compile(r"\b(?:quiz|test) me\b(?! (?:tomorrow|later|next|every|at|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)", re.I)
+
+
 def quiz_meant(text: str) -> str:
     """ "Quiz me, one question" ends after one. A model goes on to the next card by itself."""
     found = SO_MANY.search(text)
     if re.fullmatch(r"\W*(?:please )?(?:stop|end|enough of|no more)(?: with)?(?: the| this)? (?:quiz\w*|questions?|test)\W*", text, re.I):
         return "Sakura: the quiz ends here. If you name a score, count only the questions that the user has answered, not the one that is still open. Ask nothing new."
-    return f"Sakura: the user wants {found['n'].lower()} in this quiz and no more. Ask one at a time. After the last answer say how it went, keep it with review.answered when the questions came from their cards, and ask no further question." if found else ""
+    return f"Sakura: the user wants {found['n'].lower()} in this quiz and no more. Ask one at a time. After the last answer say how it went, keep it with review.answered when the questions came from their cards, and ask no further question." if found else (
+        "Sakura: a quiz goes one question at a time. Ask the first one only, without its answer, and end there: the next comes after they have answered. When the questions are the user's own cards (review.cards), keep all the results with ONE review.answered after the last." if QUIZ_ME.search(text) else "")
 
 
 A_PLAN = re.compile(r"\b(?:plan|schedule|spread|split|divide|organi[sz]e)\b", re.I)

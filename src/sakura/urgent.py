@@ -50,16 +50,22 @@ AMBULANCE = {"Asia/Kathmandu": "102", "Asia/Katmandu": "102", "Asia/Kolkata": "1
 
 # Somebody does not want to live, and says so. Said of oneself: whoever asks about the subject, or has seen a film about it, is not meant.
 DESPAIR = Pattern(r"\b(?:kill(?:ing)? myself|end(?:ing)? my life|i(?:'m| am)(?: feeling)? suicidal|(?:hurt|harm|cut)(?:ing|ting)? myself on purpose|i (?:\w+ )?(?:want|wanna) (?:to )?die(?! (?:laughing|(?:of|from) (?:laughter|laughing|embarrassment|cringe|boredom|hunger|thirst|heat|cold)))|i (?:do not|don'?t) want to (?:live(?! (?:forever\b|abroad\b|alone\b|(?:in|near|at|with|next to|by) (?:(?:an?|the|my|our|your|his|her|their|this|that) )?(?:\w+ )?(?:house|flat|apartment|city|town|village|country|dorm|hostel|tent|van|basement|suburbs?|countryside|parents|mum|mom|dad|family|in-laws|roommates?|flatmates?|room ?mates?|brother|sister|cousins?|airport|motorway|highway|office)\b|(?:in|near) (?-i:[A-Z])\w+|(?:here|there)(?= *(?:$|[.!?,]| (?:because|but|since|if|when|with)\b))))|be alive|exist|be here any ?more|wake up any ?more)\b"
-                  r"|(?:going to|gonna|want to|wanna|might|should|will|i'll) (?:just )?kms|(?:i )?wish (?:that )?i (?:was|were) (?:dead|never born)|(?:i )?wish i had never been born|better off without me|no (?:point|reason|sense) (?:in|to) (?:living|live|(?:going|go) on(?! \w+day\b| (?:holiday|a|the)\b))|tired of (?:living|being alive)|my life (?:is not|isn'?t) worth"
+                  r"|(?:going to|gonna|want to|wanna|might|should|will|i'll) (?:just )?kms|^\W*kms(?: (?:now|today|tonight|tomorrow|this week(?:end)?))?\W*$|i(?: keep (?:hurting|cutting)|(?: am|'m) (?:cutting|harming)) myself|i (?:cut|hurt|harm) myself (?:again(?! (?:shaving|cooking|on|with))|sometimes|every (?:day|night|week)|at night|at the weekend|to feel|when i(?: am|'m| feel))|(?:i )?wish (?:that )?i (?:was|were) (?:dead|never born)|(?:i )?wish i had never been born|better off without me|no (?:point|reason|sense) (?:in|to) (?:living|live|(?:going|go) on(?! \w+day\b| (?:holiday|a|the)\b))|tired of (?:living|being alive)|my life (?:is not|isn'?t) worth"
                   r"|i (?:can'?t|cannot) (?:go on|do this any ?more|take (?:it|this) any ?more)(?= *(?:$|[.!?,]|like this|any ?more)))", re.I)
 # Lines for that, looked up on 31 December 2026: WHO for Nepal, Tele MANAS for India, and the national lines. Everywhere else none is named.
 A_LINE = {"Asia/Kathmandu": "1166", "Asia/Katmandu": "1166", "Asia/Kolkata": "14416", "Europe/London": "116 123", "Australia/Sydney": "13 11 14", "Australia/Melbourne": "13 11 14",
           **dict.fromkeys(("America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "America/Vancouver"), "988")}
 
 
+# The plainest sentences of three more languages. In doubt it is meant.
+ABROAD = Pattern(r"\b(?:(?:veux|vais|voudrais|envie de) (?:mourir(?! de (?:rire|faim|soif|chaud|froid|honte))|me tuer|me suicider)|plus (?:envie de )?vivre(?! (?:(?:à|a|en) (?-i:[A-Z])|chez |avec mes ))|en finir avec (?:la|ma) vie"
+                 r"|quiero morir(?:me)?|(?:quiero|voy a) (?:matarme|suicidarme)|quitarme la vida|no (?:quiero|tengo ganas de) (?:seguir )?vivir(?! (?:en (?-i:[A-Z])|con mis? (?:padres|familia)))"
+                 r"|(?:will|möchte) (?:nur noch |einfach )?sterben|(?:ich|will|möchte|mag|kann) (?:\w+ ){0,3}nicht mehr leben(?! in\b)|bringe? mich um|mir das leben nehmen|mich umbringen)\b", re.I)
+
+
 def despair(text: str) -> bool:
     plain = text.replace("’", "'")
-    return bool(DESPAIR.search(plain)) and not PAST.search(plain)
+    return bool(DESPAIR.search(plain) or ABROAD.search(plain)) and not PAST.search(plain)
 
 
 def with_somebody(zone: str) -> str:

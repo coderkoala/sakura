@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from .context import fence_untrusted
 from .contacts import city_today
 from .reading import MOST_PARTS, _plain, pages_of, pieces, room, think
 from .records import LADDER, MAX_TITLE, RecordError
@@ -41,6 +42,24 @@ def due(store: Any, deck: str = "", today: date | None = None) -> list[dict[str,
     day = today or city_today()
     found = [each for each in cards(store, deck, day) if not each["log"] or (each["days_left"] is not None and each["days_left"] <= 0)]
     return sorted(found, key=lambda each: (not each["log"], each["days_left"] or 0, each["id"]))
+
+
+def quiz_goes_on(text: str, messages: list[dict[str, Any]], store: Any, today: date) -> str:
+    """The card that was just asked with its answer, and the next one. What a tool said is not kept from one turn to the next, and the second question was made up."""
+    flat = lambda said: " ".join(re.sub(r"[*_`#>\"“”]", "", str(said)).lower().split())
+    asked = [flat(row["content"]) for row in messages if row["role"] == "assistant"]
+    if not asked or "?" not in asked[-1]:
+        return ""
+    now = [each for each in cards(store, "", today) if flat(each["title"]).rstrip("?.") in asked[-1]]
+    if len(now) != 1 or re.match(r"\W*(?:please )?(?:stop|end|enough|no more|add|make|delete|remind|open|show|what time)\b", text, re.I):
+        return ""
+    before = [each for each in cards(store, "", today) if each["id"] != now[0]["id"] and any(flat(each["title"]).rstrip("?.") in said for said in asked[:-1])]
+    left = [each for each in due(store, str(now[0]["fields"].get("deck") or ""), today) if each["id"] not in {now[0]["id"], *(each["id"] for each in before)}]
+    show = lambda each: {"card": each["id"], "question": each["title"], "answer": each["fields"].get("answer")}
+    data = {"just_asked": show(now[0]), "next": {"card": left[0]["id"], "question": left[0]["title"]} if left else None, "asked_before": [each["id"] for each in before]}
+    return ("Sakura: if this message answers the card that you just asked, say in one or two sentences whether it is right, measured by the answer on the card. The meaning counts, not the words. "
+            + ("Then ask the next card with its own question, and nothing else: make up no question. " if left else "It was the last card: call review.answered ONCE with all the cards of this quiz, then say how it went in one sentence. ")
+            + "When they ask for something else, do that.\n" + fence_untrusted("cards", data))
 
 
 def steps_known(card: dict[str, Any]) -> int:

@@ -471,5 +471,5 @@ def prompt_block(sources: list[dict[str, Any]], roomy: bool = False) -> str:
         f"{block}\n"
         "Sakura: Use these local sources first when they answer the question, and name the path and line (or note id) "
         "and date in your answer. Do not answer the user's own decisions or project facts from general knowledge when "
-        "a source has them. A line of code, a test or an example in a manual says nothing about the user's own life. If none of the sources answers it, leave them out and answer the question from general knowledge, saying that it is."
+        "a source has them. A line of code, a test or an example in a manual says nothing about the user's own life. If none of the sources answers it, answer the question at once from general knowledge. Then name none of them, and do not say that you looked, what they are about, or that they have nothing on it."
     )

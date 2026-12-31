@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An answer no longer begins with the files that did not help. "Quiz me on them" asks one card, waits, and then asks the next; it asked all of them at once. The second question really is the next card, and the results are kept at the end.
+- Distress is recognised in a few more English sentences, and in French, Spanish and German.
 - "I am waiting for an answer from the landlord about the heating" goes onto the list of open answers after your yes, and "the landlord has answered" takes it off. Before, only the command line could write that list.
 - Fixed: "I lent Bikash 1500 rupees" could be refused after your yes, over the word "never" that the model had filled in, and was not saved.
 - "How do I renew my passport?" names the Department of Passports and its site. It named the Department of Immigration.

@@ -4849,7 +4849,7 @@ class BotTests(Here):
         for text, said in (("sakura thank u", "thank"), ("sakura good nite", "good night"), ("sakura joke", "tell me a joke"), ("sakura is the shop open today", "SHOPS")):
             answer = self.in_garden(text)[0]
             pool = play.SHOPS if said == "SHOPS" else next(lines for asked, lines in play.SMALL_TALK if re.fullmatch(asked, said if said != "thank" else "thank you"))
-            self.assertIn(answer.split("\n")[0], [each.format(who=name, owner="Kai") for each in pool for name in ("name2", "Mina")], text)
+            self.assertIn(answer.split("\n")[0], [each.format(who=name, owner=self.bot.settings.owner_name) for each in pool for name in ("name2", "Mina")], text)
         self.assertIn(self.in_garden("sakura same")[0], [each.format(who=name) for each in play.NODS for name in ("name2", "Mina")])
         self.assertEqual(self.asked, [])
         self.assertTrue(play.HEAVY.search("i wanna diiie"), "what is heavy is looked for in what they really wrote")

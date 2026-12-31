@@ -59,7 +59,7 @@ from .service import ModelServiceError
 from .said import A_MEAL, amounts_meant, resolution_meant, likes_meant, gift_meant, sources_meant, passport_meant, text_to_paste, file_elsewhere, games_meant, health_meant, allergy_meant, back_meant, brief_meant, computer_named, made_meant, slow_meant, span_meant, offered_before, workout_meant, finished_meant, person_meant, done_meant, number_unsaid, took_meant, redraft_meant, filament_meant, date_meant, led_meant, letter_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over, without_tools
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
-from . import shell_context, urgent
+from . import shell_context, study, urgent
 from .suggestions import examples_for
 from .system import local_timezone_name
 from .words import asks, asks_the_world
@@ -744,6 +744,7 @@ class Planner:
             allergy_meant(text, before, [note for each in (guests(context, names, []) if names else []) for note in each["notes"]]),
             spoke_meant(text) if allows("contacts.edit") else "",
             quiz_meant(text),
+            study.quiz_goes_on(text, messages, records, today) if records is not None else "",
             tests_meant(text) if allows("repos.test") else "",
             led_meant(text, before),
             the_day_meant(text, today),

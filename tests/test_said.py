@@ -520,7 +520,9 @@ class UndoTests(unittest.TestCase):
         self.assertIn("only the questions that the user has answered", said.quiz_meant("Stop the quiz"))
         for text, number in (("Quiz me on them, one question", "one"), ("quiz me on biology with three quick questions", "three"), ("ask me 5 cards", "5")):
             self.assertIn(f"wants {number} in this quiz", said.quiz_meant(text), text)
-        for text in ("Quiz me on biology", "Ask me anything", "I have one question"):
+        self.assertIn("one question at a time", said.quiz_meant("Explain it, then quiz me"))
+        self.assertIn("one question at a time", said.quiz_meant("Quiz me on biology"))
+        for text in ("Quiz me tomorrow", "Ask me anything", "I have one question"):
             self.assertEqual(said.quiz_meant(text), "", text)
 
     def test_no_pronoun_is_guessed_from_a_name(self):
