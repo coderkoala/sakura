@@ -52,6 +52,7 @@ ASKED = {
     "files.stop_printing": {},
     "files.move": {"path": "~/Documents/a.txt", "folder": "~/Documents/old"},
     "files.write": {"path": "~/Documents/list.txt", "text": "milk"},
+    "files.edit": {"path": "~/Documents/plan.md", "old": "milk", "new": "tea"},
     "files.folder": {"path": "~/Documents/trips"},
     "files.rename": {"path": "~/Documents/a.txt", "name": "b.txt"},
     "files.unpack": {"path": "~/Downloads/old.zip"},
@@ -184,6 +185,7 @@ class CardTests(LibraryCase):
         (self.home / ".cache/pip/http/wheel").write_text("x")
         for name in ("a.txt", "one.pdf", "two.pdf"):
             (papers / name).write_bytes(one_page())
+        (papers / "plan.md").write_text("bread\nmilk\n")
         (self.home / "Pictures/lake.jpg").write_bytes(b"\xff\xd8\xff\xd9")
         for name in ("song.wav", "photo.jpg"):
             (load / name).write_bytes(b"x")

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sakura can change one passage of a file that is there: "Fix the port conflict in the compose file". The question shows the line before and after, nothing else in the file is touched, `?undo` puts it back, and a password in the file is neither shown nor kept anywhere.
+- Log files can be read like other texts.
 - "What is still missing in my bag?", "How far am I with packing?" and "Which parts are running low?" are answered at once, without the language model. That took up to 20 seconds.
 - Sakura says rightly how many things of a packing list are done. She had taken the number of the last one for it.
 - "Note for the trip to Pokhara: Asha brings the tent" is kept with that trip, in your words.

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from . import editing
 from .capabilities import (
     Capability,
     CapabilityContext,
@@ -31,7 +32,7 @@ from .db import utc_now
 from .privacy import create_private_folders, write_private_text
 from .verify import VerificationResult
 
-ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore", "row", "branch"})
+ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore", "row", "branch", "passage"})
 # Tables with what the owner keeps. Each has a column `id`.
 KEPT = ("jobs", "memories", "contacts", "expenses", "captures", "records", "record_log", "goals", "renewals", "wellbeing_checkins", "commitments", "waiting_items", "drafts", "voice_memos")
 NO_UNDO = "undo.none"  # in session_state: the newest change that cannot be taken back
@@ -131,6 +132,14 @@ def forget_gone(conn: Any) -> None:
 def _tip(action: dict[str, Any], env: dict[str, str]) -> str | None:
     from .repos import plain_git
     return (plain_git(Path(action["path"]), env, "rev-parse", "--verify", "--quiet", f"refs/heads/{action['branch']}") or "").strip() or None
+
+
+def _passage_as_left(action: dict[str, Any]) -> Path:
+    path = _absolute(action.get("path"), "path")
+    _safe_source(path)
+    if path.is_symlink() or _file_print(path) != action["after"]:
+        raise ChangedSince(f"{path.name} was changed again since then")
+    return path
 
 
 def _move_branch(action: dict[str, Any], env: dict[str, str]) -> None:
@@ -265,6 +274,13 @@ def apply_action(action: dict[str, Any], env: dict[str, str], conn: Any = None) 
     if kind == "branch":
         _move_branch(action, env)
         return {key: action[key] for key in ("kind", "path", "branch", "from", "to")}
+    if kind == "passage":
+        path = _passage_as_left(action)
+        try:
+            editing.swap(path, action["at"], action["from"], action["to"])
+        except (CapabilityError, OSError) as exc:
+            raise UndoError(f"could not change {path.name} back: {exc}") from exc
+        return {**{key: action[key] for key in ("kind", "path", "at", "from", "to")}, "sha256": editing.fingerprint(path)}
     if kind == "move":
         source = _absolute(action.get("from"), "from")
         target = _absolute(action.get("to"), "to")
@@ -332,6 +348,8 @@ def revert_action(result: dict[str, Any], env: dict[str, str], conn: Any = None)
         _put_row(conn, result["table"], result["id"], result["previous"])
     elif kind == "branch":
         _move_branch({**result, "from": result["to"], "to": result["from"]}, env)
+    elif kind == "passage":
+        editing.swap(Path(result["path"]), result["at"], result["to"], result["from"])
     elif kind == "move":
         apply_action({"kind": "move", "from": result["to"], "to": result["from"]}, env)
     elif kind == "trash":
@@ -373,6 +391,11 @@ def validate_actions(actions: Any) -> list[dict[str, Any]]:
             path = _absolute(action.get("path"), "path")
             if is_sensitive_path(path):
                 raise UndoError(f"refusing sensitive undo path: {path}")
+        elif kind == "passage":
+            if is_sensitive_path(_absolute(action.get("path"), "path")):
+                raise UndoError(f"refusing sensitive undo path: {action['path']}")
+            if not isinstance(action.get("at"), int) or action["at"] < 0 or not all(isinstance(action.get(key), str) for key in ("from", "to", "after")):
+                raise UndoError("undo passage has no place or text")
         elif kind == "file_restore":
             path = _absolute(action.get("path"), "path")
             if is_sensitive_path(path):
@@ -581,6 +604,8 @@ def _preflight(action: dict[str, Any], conn: Any = None, env: dict[str, str] | N
         elif kind == "branch":
             if _tip(action, env or {}) != action["from"]:
                 raise ChangedSince(f"the branch {action['branch']} has moved since then")
+        elif kind == "passage":
+            _passage_as_left(action)
         elif kind == "move":
             source = _absolute(action.get("from"), "from")
             target = _absolute(action.get("to"), "to")
@@ -648,6 +673,9 @@ def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
             elif kind == "branch":
                 if _tip(result, ctx.env) != result["to"]:
                     return VerificationResult(False, "the branch is somewhere else")
+            elif kind == "passage":
+                if _file_print(Path(result["path"])) != result["sha256"]:
+                    return VerificationResult(False, "the file is not as it was before")
             elif kind == "move":
                 source, target = Path(result["from"]), Path(result["to"])
                 if source.exists() or not target.exists() or is_sensitive_path(target):

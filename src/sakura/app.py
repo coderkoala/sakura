@@ -49,6 +49,7 @@ from .models import ModelRegistry
 from .money import money_capabilities
 from .music import music_capabilities
 from .nepal import nepal_capabilities
+from .editing import editing_capabilities
 from .opening import opening_capabilities
 from .pages import page_capabilities
 from .planner import Planner
@@ -288,7 +289,7 @@ class SakuraApp:
             *journey_capabilities(),
             *ask_capabilities(),
             *doing_capabilities(),
-            *opening_capabilities(),
+            *opening_capabilities(), *editing_capabilities(),
             *music_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),

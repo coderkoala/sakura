@@ -131,6 +131,53 @@ class OpeningTests(unittest.TestCase):
         self.assertEqual(self.do("undo.last").status, "succeeded")
         self.assertEqual(old.read_text(), "a")
 
+    def test_one_passage_of_a_file(self):
+        compose = self.tmp / "docker-compose.yml"
+        before = 'services:\r\n  photos:\r\n    ports: ["8080:80"]\r\n  papers:\r\n    ports: ["8080:8000"]\r\n    environment:\r\n      DB_PASSWORD: tr0ub4dor-and-3\r\n'
+        compose.write_bytes(before.encode())
+        compose.chmod(0o750)
+        change = {"path": str(compose), "old": "8080:8000", "new": "8081:8000"}
+        waiting = self.ask("files.edit", **change)
+        card = self.app.approvals.get(waiting.approval_id)
+        shown = json.dumps(card, default=str)
+        self.assertIn('ports: [\\"8081:8000\\"]'.replace("\\\\", "\\"), shown.replace("\\\\", "\\"))
+        self.assertNotIn("tr0ub4dor", shown)
+        done = self.do("files.edit", **change)
+        self.assertEqual(done.status, "succeeded", done.error)
+        self.assertEqual(compose.read_bytes().decode(), before.replace("8080:8000", "8081:8000"))
+        self.assertEqual(compose.stat().st_mode & 0o777, 0o750)
+        kept = " ".join(str(value) for table in ("undo_records", "execution_records", "approvals") for row in self.app.db.conn.execute(f"SELECT * FROM {table}") for value in tuple(row))
+        self.assertNotIn("tr0ub4dor", kept, "the rest of the file is not copied anywhere")
+        self.assertEqual(self.do("undo.last").status, "succeeded")
+        self.assertEqual(compose.read_bytes().decode(), before)
+        self.assertEqual(compose.stat().st_mode & 0o777, 0o750)
+
+    def test_what_is_not_changed(self):
+        notes, data, link = self.tmp / "notes.txt", self.tmp / "data.json", self.tmp / "link.txt"
+        notes.write_text("milk\neggs\nmilk\npassword: hunter2hunter2\n")
+        data.write_text('{"a": 1}')
+        link.symlink_to(notes)
+        (self.tmp / ".bashrc").write_text("a=1\n")
+        for path, old, new, why in ((notes, "milk", "tea", "2 times"), (notes, "bread", "tea", "exactly so"), (notes, "eggs", "eggs", "the same"), (notes, "password: hunter2hunter2", "x", "password"), (notes, "eggs", "<redacted-secret>", "password"),
+                                    (data, "1}", "1", "could no longer be read"), (self.tmp / ".bashrc", "a=1", "a=2", "hidden"), (self.tmp / "gone.txt", "a", "b", "files.write"), (Path("/etc/hosts"), "localhost", "b", "outside")):
+            asked = self.ask("files.edit", path=str(path), old=old, new=new)
+            self.assertNotIn(asked.status, ("approval_required", "succeeded"), (path, old))
+            self.assertIn(why, asked.error, (path, old))
+        self.assertIn(str(notes), json.dumps(self.app.approvals.get(self.ask("files.edit", path=str(link), old="eggs", new="tea").approval_id), default=str), "the card names the file that the link leads to")
+        self.assertEqual(self.do("files.edit", path=str(notes), old="eggs\n", new="").status, "succeeded")
+        notes.write_text(notes.read_text() + "more\n")
+        self.assertNotEqual(self.do("undo.last").status, "succeeded", "somebody has changed it since")
+        self.assertTrue(notes.read_text().endswith("more\n"))
+
+    def test_a_yes_counts_for_the_file_that_was_shown(self):
+        notes = self.tmp / "notes.txt"
+        notes.write_text("milk\neggs\n")
+        waiting = self.ask("files.edit", path=str(notes), old="eggs", new="tea")
+        notes.write_text("no milk\neggs\n")
+        self.app.approvals.approve(waiting.approval_id, waiting.args_digest)
+        self.app.executor.execute("files.edit", {"path": str(notes), "old": "eggs", "new": "tea"}, actor="model", source="model", approval_id=waiting.approval_id)
+        self.assertEqual(notes.read_text(), "no milk\neggs\n")
+
     def test_a_new_text_file(self):
         (self.tmp / "there.txt").write_text("a")
         for name in ("there.txt", "run.sh", "x.desktop", ".hidden.txt", "no/such.txt"):

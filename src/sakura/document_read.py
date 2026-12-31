@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path, off_limits, resolve_path
-from .documents import EXTRACTOR_EXTENSIONS, _extract_text, _is_secret_like, _Skip
+from .documents import EXTRACTOR_EXTENSIONS, _extract_text, _is_secret_like, _read_text_document, _Skip
 from .privacy import redact_secrets
 from .verify import VerificationResult
 from .words import visible
@@ -64,7 +64,7 @@ def passages(text: str, words: str, chapters: list[tuple[int, str]]) -> list[str
 def _read(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     path = _document(args, ctx)
     try:
-        text = redact_secrets(visible(_extract_text(path)[0]))[0].strip("\n").rstrip()
+        text = redact_secrets(visible((_read_text_document(path) if path.suffix.lower() == ".log" else _extract_text(path))[0]))[0].strip("\n").rstrip()
     except _Skip as exc:
         raise CapabilityError(f"{path.name} cannot be read: {WHY.get(str(exc), str(exc))}") from exc
     plain = path.suffix.lower() not in EXTRACTOR_EXTENSIONS  # in YAML and Python the space at the beginning of a line has a meaning

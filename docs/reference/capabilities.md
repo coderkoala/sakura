@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 283 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 284 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -141,6 +141,7 @@ An argument with `*` is needed.
 | `files.checksum` | Show the SHA-256 checksum and size of a file | `path`\* | read | no |
 | `files.copy` | Copy a file or folder of the owner into another folder, or beside itself under another name. Nothing is overwritten. | `path`\*, `folder`, `name` | modify | model |
 | `files.duplicates` | Files that are there more than once, by their content, and the room that they take. | `path` | read | no |
+| `files.edit` | Change one passage of a text file that is there: a port in a compose file, a line of a script, a word in notes. Nothing else in it is touched. Read it with files.read before. | `path`\*, `old`\*, `new`\* | modify | model |
 | `files.filament` | A 3D print: how much filament it takes in grams and metres, and its cost. For G-code also how long it prints, the temperatures and the retraction, as the slicer wrote them; an STL or 3MF is estimated before slicing. | `path`\*, `material`, `infill`, `copies`, `price` | read | no |
 | `files.folder` | Make a new, empty folder. To put a file into a new folder, files.move alone does both. | `path`\* | modify | model |
 | `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
