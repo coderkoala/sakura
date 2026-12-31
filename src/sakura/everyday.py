@@ -746,6 +746,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("wellbeing.trends", {"days": 7} if "this week" in plain else {}, _slept)
     if LOW_PARTS.fullmatch(plain):
         return Everyday("records.list", {"kind": "part"}, _low_parts)
+    if re.fullmatch(r"what (?:are my|errands do i have)(?: open| other)?(?: errands)?(?: today| left| now)?|which errands are left|(?:read|show) (?:me )?my errands", plain) and "errands" in plain:
+        return Everyday("todo.board", {"name": "Errands"})
     if match := LIST.fullmatch(plain):
         return Everyday("todo.board", {"name": match["name"] or match["name2"]})
     if NEXT.fullmatch(plain):

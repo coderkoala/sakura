@@ -178,6 +178,11 @@ class AnswerTests(InstantCase):
         for asked in ("What is still missing in my bag?", "How far am I with packing?", "What haven't I packed yet?"):
             self.assertEqual(self.answer(asked).answer, "Pokhara, 1 of 2 left: charger", asked)
 
+    def test_errands_are_a_list_like_others(self):
+        self.assertIsNone(self.answer("What are my errands?"), "there is no such list yet")
+        self.assertTrue(self.app.executor.execute("todo.board_add", {"what": "post office", "name": "Errands"}, actor="user", source="deterministic").ok)
+        self.assertIn("post office", "\n".join([str(self.answer("What are my errands?").answer), *self.answer("What are my errands?").lines]))
+
     def test_which_parts_run_low(self):
         self.assertIsNone(self.answer("What parts am I running low on?"), "none is counted")
         part = self.app.records.add("part", "servos", fields={"low": 2, "place": "red box"})

@@ -5,6 +5,7 @@ where each item is from. Nothing is written and nothing is summed up by a model.
 """
 
 import re
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -212,6 +213,49 @@ def _sums(ctx: Any, first: str, last: str) -> dict[str, Any]:
         "worked_on": dict(sorted(minutes.items(), key=lambda each: -each[1])[:10]), "habits": dict(sorted(habits.items(), key=lambda each: -each[1]))}
 
 
+def _longest(days: set[str]) -> int:
+    """The most days in a row."""
+    best = run = 0
+    before = None
+    for day in sorted(date.fromisoformat(each) for each in days):
+        run = run + 1 if before is not None and (day - before).days == 1 else 1
+        best, before = max(best, run), day
+    return best
+
+
+def highlights(ctx: Any, first: date, last: date) -> list[str]:
+    """What was special about a long time, counted from what is kept and never made up. Nothing about health: a review may be read aloud."""
+    begin, end, out = first.isoformat(), last.isoformat(), []
+    month = lambda text: f"{date.fromisoformat(text + '-01'):%B}"
+    if getattr(ctx, "records", None) is not None:
+        streaks, journal, done = [], [], Counter()
+        for item in ctx.records.list(closed=True):
+            entries = [each for each in ctx.records.log_of(item["id"]) if begin <= each["on_date"] <= end]
+            if KINDS[item["kind"]].area == "health":
+                continue
+            if item["kind"] == "habit" and (run := _longest({each["on_date"] for each in entries})) >= 3:
+                streaks.append((run, item["title"]))
+            if item["kind"] == "journal":
+                journal += [(each["on_date"], each["id"], each["note"]) for each in entries if each["note"]]
+            if item["kind"] == "build" and entries:
+                last_one = max(entries, key=lambda each: (each["on_date"], each["id"]))
+                out.append(f"Project {item['title']}: {len(entries)} {'entry' if len(entries) == 1 else 'entries'}" + (f". The latest: “{_one(last_one['note'], 100)}”" if last_one["note"] else ""))
+            if item["kind"] == "trip" and begin <= item["fields"].get("until", "") <= end:
+                out.append(f"Trip: {item['title']}, {date.fromisoformat(item['fields']['from']):%-d %B}")
+            if KINDS[item["kind"]].closes and entries:
+                done[entries[-1]["on_date"][:7]] += 1
+        if streaks:
+            run, title = max(streaks)
+            out.insert(0, f"Longest streak: {title}, {run} days in a row")
+        if len(done) > 1 and done.most_common(1)[0][1] >= 3:
+            best, many = done.most_common(1)[0]
+            out.append(f"Most finished in {month(best)}: {many} things")
+        if len(journal) > 1:
+            journal.sort()
+            out += [f"The journal began with “{_one(journal[0][2], 120)}” ({date.fromisoformat(journal[0][0]):%-d %B})", f"and its latest line is “{_one(journal[-1][2], 120)}” ({date.fromisoformat(journal[-1][0]):%-d %B})"]
+    return out
+
+
 def period(ctx: Any, first: date, last: date) -> dict[str, Any]:
     """What was finished, decided and learned, with the numbers of the period before next to its own."""
     from .pictures import photos_between
@@ -227,9 +271,15 @@ def period(ctx: Any, first: date, last: date) -> dict[str, Any]:
                 chosen.append(_shown(item))
         return chosen[:MOST]
 
-    return {"from": first.isoformat(), "to": last.isoformat(), "days": length, "numbers": now["numbers"], "before": before["numbers"],
+    return {"from": first.isoformat(), "to": last.isoformat(), "days": length, "numbers": now["numbers"], "before": before["numbers"], "nothing_before": not before["items"],
+            "highlights": highlights(ctx, first, last) if length > 200 else [],
             "worked_on": now["worked_on"], "habits": now["habits"], "finished": of(done=True), "decisions": of("decision"), "lessons": of("lesson"),
             "reading": of("reading"), "photos": photos_between(first, last), "places": of("stay"), "events": sum(item["kind"] == "event" for item in now["items"])}
+
+
+def _meant(which: str, today: date) -> str:
+    """In the first days of January "my year" is the one that has just ended."""
+    return "last year" if which.strip().lower() == "year" and today.month == 1 and today.day <= 14 else which
 
 
 def bounds(which: str, today: date) -> tuple[date, date]:
@@ -299,15 +349,18 @@ def period_lines(output: dict[str, Any]) -> list[str]:
     now, before = output["numbers"], output["before"]
 
     def against(name: str, unit: str = "") -> str:
-        return f"{now[name]:g}{unit}" + (f" (before: {before[name]:g}{unit})" if before[name] is not None else "")
+        return f"{now[name]:g}{unit}" + (f" (before: {before[name]:g}{unit})" if before[name] is not None and not output.get("nothing_before") else "")
 
-    lines = [f"{output['from']} to {output['to']}", f"Finished: {against('finished')}", *(f"- {item['text']}  [{item['ref']}]" for item in output["finished"])]
+    if output.get("highlights") is not None and not any((output["finished"], output["highlights"], now["spent"], now["minutes_worked"], now["mood"], output["habits"], output.get("photos"), output["decisions"], output["lessons"], output["reading"], output["places"])):
+        return [f"{output['from']} to {output['to']}: nothing is kept from this time yet. A journal line a day is a good beginning: \"journal: …\""]
+    lines = [f"{output['from']} to {output['to']}", *output.get("highlights", []), *([f"Finished: {against('finished')}"] if now["finished"] or not output.get("highlights") else []), *(f"- {item['text']}  [{item['ref']}]" for item in output["finished"])]
     if now["in_time"] + now["late"]:
         lines.append(f"Promises with a date: {now['in_time']} in time, {now['late']} late")
     if now["spent"]:
         lines.append("Spent: " + ", ".join(f"{value} {name}" + (f" (before: {before['spent'][name]})" if name in before["spent"] else "") for name, value in now["spent"].items()))
     if now["minutes_worked"]:
-        lines.append(f"Worked: {now['minutes_worked'] / 60:.1f} h (before: {before['minutes_worked'] / 60:.1f} h): " + ", ".join(f"{name} {minutes / 60:.1f} h" for name, minutes in list(output["worked_on"].items())[:5]))
+        earlier = "" if output.get("nothing_before") else f" (before: {before['minutes_worked'] / 60:.1f} h)"
+        lines.append(f"Worked: {now['minutes_worked'] / 60:.1f} h{earlier}: " + ", ".join(f"{name} {minutes / 60:.1f} h" for name, minutes in list(output["worked_on"].items())[:5]))
     lines += [f"Mood: {against('mood')}"] if now["mood"] is not None else []
     lines += [f"Sleep: {against('sleep_hours', ' h')}"] if now["sleep_hours"] is not None else []
     if output["habits"]:
@@ -392,8 +445,8 @@ def history_capabilities() -> list[Capability]:
         make("history.years", "What happened around this day in the years before.",
              lambda ctx, given: other_years(ctx, city_today()), other_lines, {}, (("on this day", {}), ("what happened on this day", {})), ("on this day", "years ago")),
         make("history.review", "A month or year in review: finished, decided, learned, spent, worked, mood, against the time before.",
-             lambda ctx, given: period(ctx, *bounds(given.get("period", "month"), city_today())), period_lines,
+             lambda ctx, given: period(ctx, *bounds(_meant(given.get("period", "month"), city_today()), city_today())), period_lines,
              {"period": ArgSpec("str", "month, year, last month, last year, 2026-11 or 2025", max_length=12)},
              (("monthly review", {}), ("review my month", {}), ("how was my month", {}), ("review last month", {"period": "last month"}), ("year in review", {"period": "year"}),
-              ("review my year", {"period": "year"}), ("review last year", {"period": "last year"})), ("month review", "year review")),
+              ("review my year", {"period": "year"}), ("how was my year", {"period": "year"}), ("my year in numbers", {"period": "year"}), ("review last year", {"period": "last year"})), ("month review", "year review")),
     ]

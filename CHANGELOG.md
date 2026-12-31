@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "What are my errands?" is answered at once.
+- "How was my year?" begins with what was special: the longest streak, each project with its latest entry, trips, the best month, and the first and the latest line of the journal. All of it is counted from what is kept. Health is left out. In the first two weeks of January it means the year that has just ended.
 - Sakura can change one passage of a file that is there: "Fix the port conflict in the compose file". The question shows the line before and after, nothing else in the file is touched, `?undo` puts it back, and a password in the file is neither shown nor kept anywhere.
 - Log files can be read like other texts.
 - "What is still missing in my bag?", "How far am I with packing?" and "Which parts are running low?" are answered at once, without the language model. That took up to 20 seconds.

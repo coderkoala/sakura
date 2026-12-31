@@ -122,6 +122,32 @@ class HistoryCase(unittest.TestCase):
         for part in ("Finished: 1 (before: 0)", "Paint", "0.30 NPR (before: 5.00)", "1.5 h (before: 1.0 h)", "Mood: 4.5 (before: 2)", "Walk on 2 of 26 days", "ask for help"):
             self.assertIn(part, said)
 
+    def test_the_highlights_of_a_year(self):
+        from sakura.history import _meant, period, period_lines
+
+        app = self.app
+        walk = app.records.add("habit", "Walk", today=DAY)
+        for day in (1, 2, 3, 4, 8, 9):
+            app.records.log(walk["id"], on=f"2026-03-{day:02d}", today=DAY)
+        pill = app.records.add("medicine", "Lithium", today=DAY)
+        for day in (1, 2, 3, 4, 5):
+            app.records.log(pill["id"], on=f"2026-04-{day:02d}", today=DAY)
+        lamp = app.records.add("build", "plant lamp", today=DAY)
+        app.records.log(lamp["id"], on="2026-05-02", note="soldered the strip", today=DAY)
+        app.records.log(lamp["id"], on="2026-05-09", note="it glows", today=DAY)
+        app.records.add("trip", "Pokhara", fields={"from": "2026-06-01", "until": "2026-06-04"}, today=DAY)
+        write_journal(app, "A cold and hopeful day.", date(2026, 1, 1))
+        write_journal(app, "Soup, and a full moon.", DAY)
+        found = period(app, *bounds("year", DAY))
+        said = "\n".join(period_lines(found))
+        for part in ("Longest streak: Walk, 4 days in a row", "Project plant lamp: 2 entries. The latest: “it glows”", "Trip: Pokhara, 1 June", "began with “A cold and hopeful day.” (1 January)", "latest line is “Soup, and a full moon.” (26 December)"):
+            self.assertIn(part, said)
+        self.assertNotIn("Lithium", said)
+        self.assertNotIn("before:", said, "there was no year before")
+        self.assertNotIn("Longest", "\n".join(period_lines(period(app, *bounds("month", DAY)))))
+        self.assertEqual((_meant("year", date(2027, 1, 3)), _meant("year", DAY), _meant("month", date(2027, 1, 3))), ("last year", "year", "month"))
+        self.assertIn("nothing is kept", period_lines(period(app, *bounds("2024", DAY)))[0])
+
     def test_the_evening(self):
         self.record("task", "Paint", on="2026-12-26")
         self.app.records.add("task", "Sand", due="2026-12-26", today=DAY)
