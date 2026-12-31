@@ -305,8 +305,7 @@ class Anywhere:
         @tree.command(name="scores", description="Flying kisses, wins and petals")
         async def scores(interaction: discord.Interaction) -> None:
             if await self.is_known(interaction):
-                parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins"), ("duel", "⚔️ Duels won"), ("petal", "🌸 Petals of the tree"), ("box", "📦 Boxes opened"), ("true", "🔮 Prophecies that came true"), ("gnome", "🧙 Gnomes found")) if (best := self.bot.friends.best(what))]
-                await interaction.response.send_message("\n\n".join(parts) or "Nothing to count yet.", allowed_mentions=NOBODY)
+                await interaction.response.send_message(self.score_page(), allowed_mentions=NOBODY)
 
         @tree.command(name="tree", description="The cherry tree that we grow here together. Water it once a day")
         @app_commands.describe(name="Give it a name. Only my person can do that")
@@ -385,6 +384,10 @@ class Anywhere:
         @tree.context_menu(name="Flying kiss")
         async def kiss_them(interaction: discord.Interaction, who: discord.User) -> None:
             await self.gesture(interaction, "flying kiss", who)
+
+    def score_page(self) -> str:
+        parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins"), ("duel", "⚔️ Duels won"), ("petal", "🌸 Petals of the tree"), ("box", "📦 Boxes opened"), ("true", "🔮 Prophecies that came true"), ("gnome", "🧙 Gnomes found")) if (best := self.bot.friends.best(what))]
+        return "\n\n".join(parts)[:2000] or "Nobody has won anything yet, so all of you are in front. `/duel` changes that. ⚔️"
 
     def is_owner(self, interaction: discord.Interaction) -> bool:
         return interaction.user.id == self.bot.settings.owner

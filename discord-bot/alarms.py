@@ -134,6 +134,7 @@ class Alarms:
         self.crosses.tidy(now.timestamp())
         self.poems.tidy(now.timestamp())
         self.jar.tidy(now.timestamp())
+        self.bingo.tidy(now)
         self.hints.tidy(now.date())
         self.firsts.tidy(now.date())
         if self.focus is not None and self.focus[0] <= now.timestamp():

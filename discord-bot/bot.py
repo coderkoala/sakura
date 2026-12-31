@@ -18,6 +18,7 @@ import aiohttp
 import discord
 from dotenv import load_dotenv
 
+import bingo
 import box
 import capsule
 import cards
@@ -48,6 +49,7 @@ from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
 from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
+from guessing import Guessing
 from slowly import Slowly
 from talking import PRIVATE, Talking, Waiting
 from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
@@ -81,7 +83,7 @@ TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?
 log = logging.getLogger("bot")
 
 
-class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
+class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     def __init__(self, settings: Settings, folder: Path = HERE):
         intents = discord.Intents.none()
         intents.guilds = intents.guild_messages = intents.dm_messages = intents.message_content = True
@@ -114,6 +116,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         self.tree_seen: dict[int, float] = {}  # when the whole tree was last shown in a channel
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
+        self.bingo = bingo.Bingo(folder / "bingo.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
         self.memory, self.lately = Memory(settings.history), feelings.Lately()
@@ -328,6 +331,9 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             self.about_the_jar,  # "for the jar: we laughed all evening", "open the jar"
             self.about_the_island,  # "the island"
             self.about_the_firsts,  # "the firsts of the year"
+            self.about_the_scores,  # "who is winning?"
+            self.about_the_bingo,  # "year bingo", "my guess: Bertil gets a hat"
+            self.about_the_letter,  # "a letter from the future"
             self.about_the_crosses,  # "noughts and crosses"
             self.about_the_poem,  # "a poem for two", "read our poem"
             self.about_today,  # "what are we celebrating today?"
@@ -670,7 +676,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.trees, self.boxes, self.day, self.lately):
+        for each in (self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -757,7 +763,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         if getattr(interaction, "guild_id", None) and self.allowlist.allows(interaction.user.id):
             pressed = str((interaction.data or {}).get("name") or (interaction.data or {}).get("custom_id") or "")
-            self.was_played(interaction.guild_id, hints.PRESSED.get(pressed.partition(":")[0], "") if pressed != "tree:draw" else "")
+            self.was_played(interaction.guild_id, hints.PRESSED.get(pressed.partition(":")[0], "") if not pressed.startswith(("tree:draw", "bingo:yes", "bingo:no")) else "")
         if interaction.type is discord.InteractionType.modal_submit and is_old(str((interaction.data or {}).get("custom_id") or "")):
             if not await self.anywhere.is_known(interaction):
                 return
@@ -790,6 +796,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             await games.look_for_gnome(interaction, look[1], int(look[2]))
         elif sign := re.fullmatch(r"cross:([0-9a-f]{8}):([0-8])", pressed):
             await games.put_sign(interaction, sign[1], int(sign[2]))
+        elif play_bingo := re.fullmatch(r"bingo:(?:(add|card|tick|pick)|(yes|no|undo):([0-9a-f]{8}))", pressed):
+            await games.bingo_button(interaction, play_bingo[1] or play_bingo[2], play_bingo[3] or "")
         elif verse := re.fullmatch(r"poem:([0-9a-f]{8}):(line|bell|end)", pressed):
             await games.poem_button(interaction, verse[1], verse[2])
         elif knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):

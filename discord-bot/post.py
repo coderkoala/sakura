@@ -192,7 +192,7 @@ def correction(one: dict[str, Any], tree: dict[str, Any]) -> str:
     """Something that was true when the last edition came out, and is no longer."""
     before = one["before"]
     if one["number"] == 1:
-        return "This is our first edition, so there is nothing to correct yet. Please be patient."
+        return ""
     if before and before["bloomed"] == tree["bloomed"] and tree["water"] > before["water"]:
         return f"When edition {one['number'] - 1} came out, our tree had {many(before['water'], 'watering')}. Now it has {tree['water']}. We regret having been overtaken by a plant."
     return f"The thing advertised in edition {one['number'] - 1} does not exist. We regret this more than anybody."
@@ -202,7 +202,7 @@ def page(one: dict[str, Any], day: date, found: list[tuple[str, str]], tree: dic
     """The whole paper, short enough for one message."""
     lines = [f"✍️ {clean(each['name'])}: {clean(each['text'])}" for each in one["printed"].values() if each["text"] and shown(each["who"])]
     head = f"📰 **THE PETAL POST**\n-# Edition {one['number']}, {day.day} {day:%B %Y}. All the news that fits under a cherry tree"
-    rest = [f"🌦️ **The mood, as weather:** {one['weather']}", *(["**From our readers**\n" + "\n".join(lines)] if lines else []), f"🛍️ **Advertisement:** {one['advert']}", f"🔍 **Correction:** {correction(one, tree)}"]
+    rest = [f"🌦️ **The mood, as weather:** {one['weather']}", *(["**From our readers**\n" + "\n".join(lines)] if lines else []), f"🛍️ **Advertisement:** {one['advert']}", *([f"🔍 **Correction:** {wrong}"] if (wrong := correction(one, tree)) else [])]
     news = [text for _kind, text in found][:MOST_HEADLINES] or [QUIET[one["number"] % len(QUIET)]]
     while len(whole := "\n\n".join([head, "\n".join(f"• {each}" for each in news) if found else news[0], *rest])) > 2000 and len(news) > 1:
         news.pop()

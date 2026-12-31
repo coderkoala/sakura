@@ -20,14 +20,15 @@ GAMES = {  # when it fits, and what she says
     "crosses": (r"\b(?:chess|board games?|cards|tic tac toe|checkers|ludo|strategy)\b", "🌸 I have a small board as well, for two: say \"Sakura, noughts and crosses\"."),
     "poem": (r"\b(?:poems?|poets?|poetry|rhymes?|haikus?|lyrics|verses?|sonnets?)\b", "✒️ Two of you could write one with me, slowly, a line each. Say \"Sakura, a poem for two\"."),
     "twenty": (r"\b(?:quiz|trivia|guess|riddles?|puzzles?|animals?|cats?|dogs?|whales?|penguins?)\b", "🤔 Now I am thinking of something, too. Say \"Sakura, twenty questions\", and find out what."),
+    "bingo": (r"\b(?:predict\w*|guess(?:es|ing)?|this year|next year|will (?:it|we|somebody)|bingo|lottery|horoscope|future)\b", "🎯 That could go into our year bingo. Say \"Sakura, year bingo\"."),
     "today": (r"\b(?:party|celebrat\w*|cake|weekend|friday|festival)\b", "🎏 By the way, today is a holiday. I made it up. Say \"Sakura, what are we celebrating today?\"."),
 }
 ANY = re.compile(r"\W*(?:(?:i(?:'?m| am) )?(?:so )?bored|what (?:should|can|could) (?:i|we) do(?: now| today| tonight)?|(?:it is |it'?s |so )?boring(?: today| here)?|(?:many )?(?:thanks|thank you|thx)(?: sakura| a lot)?|nothing to do)\W*", re.I)
 SERIOUS = re.compile(r"\b(?:hurts?|pain|sick|ill|illness|doctor|hospital|died|death|dead|funeral|cancer|dose|medicine|pills?|pregnant|bleeding|fever|emergency|police|lawyer|court|debts?|rent|fired|divorce|broke up|smell\w*|smoke|burn\w*|gas|danger\w*|poison\w*|scared|afraid|worried|lonely|crying|help me|war|abus\w+|depress\w+|anxi\w+)\b", re.I)
 OFF = re.compile(r"\W*(?:please )?(?:no more|no|stop(?: with)?(?: the| your)?|without) (?:tips|hints|game tips|ads|advertis\w+)(?: please| here)?\W*", re.I)
 ON = re.compile(r"\W*(?:please )?(?:more |give us |your |the )?(?:tips|hints)(?: again| on| back)?(?: please)?\W*", re.I)
-MEANS = {"about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_poem": "poem", "about_today": "today", "about_twenty_questions": "twenty"}
-PRESSED = {"tree": "tree", "gnome": "gnome", "island": "island", "cross": "crosses", "poem": "poem", "story": "story", "duel": "duel"}
+MEANS = {"about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_poem": "poem", "about_the_bingo": "bingo", "about_today": "today", "about_twenty_questions": "twenty"}
+PRESSED = {"tree": "tree", "gnome": "gnome", "island": "island", "cross": "crosses", "poem": "poem", "bingo": "bingo", "story": "story", "duel": "duel"}
 # a name that is no game only makes her look at what was there before  # the first part of a button's name, or a command
 
 

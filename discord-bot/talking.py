@@ -408,6 +408,8 @@ class Talking:
             question = f"split {self.shared[author.id]} between {fewer['people']} people"
         if re.fullmatch(r"\W*(?:and )?(?:another|one more|more)(?: one)?(?: please| pls)?\W*", question, re.I) and before in play.JOKES:
             question = "tell me a joke"
+        if re.fullmatch(r"\W*(?:me too|same(?: here)?|us too|(?:no|nah|something|anything) ?(?:else)?|another|you (?:choose|pick|decide))\W*", question, re.I) and before in play.BORED:  # the answer to that was no help
+            question = "what now"
         if self.library is not None and (said := self.library.counted(question)) and said != question:
             return said
         if ABOUT_ME.fullmatch(question):

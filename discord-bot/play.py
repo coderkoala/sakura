@@ -33,23 +33,23 @@ Answer only with JSON: {"question": "...", "right": "...", "wrong": ["...", "...
 
 """
 
-WELCOME = """Welcome, {who}! 🌸 I am Sakura, an AI, on loan from {owner}. Say my name and ask me something ("why do cats purr?"), or say "water the tree".
-And what do you like? Tell me: "Sakura, I like …", and I remember it.
--# "What can you do?" shows you the rest"""
+WELCOME = """Welcome, {who}! 🌸 I am Sakura, an AI, on loan from {owner}. Say my name first, then anything: "Sakura, why do cats purr?"
+-# Tell me "Sakura, I like …", and I remember it. "What can you do?" shows the rest"""
 GREETS = re.compile(r"\W*(?:(?:hi+|he+y+|hello|yo|namaste|sup|hiya|good (?:morning|afternoon|evening)|what'?s up|test(?:ing)?|there|sakura|again|are you there|do you (?:hear|answer) me|can you (?:hear|see) me)\W*)*(?:nice to meet you|who are you|what are you|what can you do(?: for me)?|how does this work|help(?: me)?)?\W*", re.I)  # the welcome is answer enough
 HELP_FRIENDS = """Say my name, and then: 🌸
-• **Ask:** "why do cats purr?" I look it up, and tell you where it stands.
-• **Talk:** "bear or shark?", "I had a long day"
-• **Play:** "water the tree", or `/duel` with a friend. "What games are there?" shows them all.
--# `/title`, `/scores`, `/roll`, `/ask8`, `/countdown` and `/quiz game:petals` are for you, too. Most other commands only listen to {owner}"""
-GAMES_THERE = """**What we can play:** 🌸
-• **Right now:** "twenty questions": I think of a thing, you find out what. `/story`: one line each
-• **Two of you:** `/duel @friend`: one silly line each, I judge. "Noughts and crosses", or "a poem for two", a line each: take days for it, if you like
+• **Ask or talk:** "why do cats purr?", "bear or shark?", "I had a long day"
+• **Play:** "water the tree", "year bingo". "What now?" picks something for you, "what games are there?" shows all
+-# Most `/` commands only listen to {owner}. Yours: `/duel`, `/story`, `/title`, `/scores`, `/roll`, `/ask8`, `/countdown`, `/quiz game:petals`"""
+GAMES_THERE = """**What we can play**, my name first: 🌸
+• **Now:** "twenty questions", `/story`, `/duel @friend`
+• **For two, over days:** "noughts and crosses", "a poem for two"
 • **A minute a day:** "water the tree", "the island", "where is the gnome?"
-• **When it fits:** "my excuse: …" for our museum, "for the jar: …" for good moments, "what are we celebrating today?", "the firsts of the year"
--# Say my name first, in a server: most of it is made for several people"""
+• **All year:** "year bingo", "for the jar: …", "my excuse: …", "a letter from the future"
+-# Cannot decide? "What now?\""""
 WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
-BORED = ("There is an island that nobody has a map of yet. Say \"Sakura, the island\", and put on good shoes. 🥾", "I know somebody who is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Bored? Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Then ask me something that nobody has asked today: \"Sakura, would a penguin make a good butler?\"", "Bored is only curious without a question. Try \"Sakura, why do cats purr?\", or challenge somebody: `/duel @friend`. ⚔️")
+BORED = ("There is an island that nobody has a map of yet. Say \"Sakura, the island\". 🥾", "Somebody is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Challenge somebody: `/duel @friend`, one silly line each. ⚔️",
+         "What will the year bring? Say \"Sakura, year bingo\", and guess. 🎯", "The tree is thirsty. Say \"Sakura, water the tree\". 🌱", "I know the postman of next December. Say \"Sakura, a letter from the future\". ✉️")
+SCORES = re.compile(r"\W*(?:(?:please )?(?:show )?(?:me |us )?(?:the |my |our )?(?:scores?|leaderboard)|who (?:won|is winning|wins|is in front|has (?:the )?most points))(?: (?:so far|now|here|today|please))*\W*", re.I)
 PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, the last day you were here, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.
 Discord sees every message, and so does everybody in this channel. The words of a question may go to a search engine, without your name. "Sakura, forget me" deletes that. Scores stay, and lines in our stories and poems, without your name. 🌸"""
 RUDE = ("Ouch. That one flew past me and hit the tree. 🌳 Was my answer bad? Say it in other words, and I try again.", "I have thorns as well, but I keep them for Mondays. 🌸 What did you need?", "Noted in pencil, so that it can be rubbed out. Shall we begin again? 🌸", "I have heard worse from a teapot, and we are friends now. What went wrong? 🫖", "Fair, on a bad day. Tell me what you wanted to know, and I look once more. 🌸")
@@ -69,7 +69,8 @@ GUARDED = ("I know everything about {owner}, and I am telling nobody. 😌", "As
 ROASTS = ("Roast {owner}? I only burn for {owner}. 🔥 Pick a `/duel`, and let your best line do it.", "I looked for a weak spot. It is me. 😌", "That is above my pay, and {owner} pays me in affection.")
 UPSET = ("I am sorry, {who}. That is not nice to feel, and it counts. Tell them how it felt. 🌸", "Come here, {who}, there is room under the tree. Say it to {owner} just like that: friends can only mend what they know about. 🌸")
 JOKES = ("Why do trees never use the lift? They prefer to branch out. I live next to one, I had to.", "I asked the library for a book about shyness. It is still hiding.", "A duck walks into a duel and brings one line. It was a quack. I gave it seven points.",
-         "What does a cloud wear under its coat? Thunderwear. I am told this one is for children.", "My diary has a lock, a warning and three readers.", "I tried to write a joke about time, but you all had to wait for it.")
+         "What does a cloud wear under its coat? Thunderwear. I am told this one is for children.", "My diary has a lock, a warning and three readers.", "I tried to write a joke about time, but you all had to wait for it.",
+         "The gnome went to a job interview. They said he had potential. He said no, he had a wheelbarrow.", "Two snails see a tortoise go by. “Show-off”, says one.", "I told the tree a secret. Now everybody knows it: it has bark, and it leaks sap.", "My library has a book about glue. Nobody has been able to put it down.")
 ABROAD = tuple((re.compile(rf"(?=.*\b(?:{words})\b)(?:\W|\b(?:sakura|{words})\b)+", re.I | re.S), said) for words, said in (  # a greeting in another language, and nothing else, gets one back
     ("hola|buen[oa]s|d[ií]as|tardes|noches|qu[eé] tal|c[oó]mo est[aá]s?|amig[oa]", "¡Hola, {who}! 🌸 Muy bien, gracias, y muy bien cuidada por {owner}."),
     ("bonjour|bonsoir|salut|coucou|ça va|ca va|comment vas[ -]tu|comment allez[ -]vous", "Bonjour, {who} ! 🌸 Je vais bien. {owner} me prête seulement."),
@@ -157,13 +158,15 @@ STORIES = "Type `/story`. Everybody adds a line, and now and then I add trouble.
 DULL = ("Dull days are where the good stories hide, {who}. Ask me where the gnome is.", "Then we need an incident, {who}. `/duel` somebody about it, or say \"twenty questions\".", "A day like cold porridge. Tell me the most boring thing that happened, {who}, and I will be on its side.",
         "Officially nothing happens today, {who}. Unofficially the tree is thirsty.", "Shall I say something scandalous, {who}? The teapot and the kettle are no longer speaking. More I cannot tell you.")
 SMALL_TALK = (  # what friends say that is no question for a library
-    (r"(?:show me |list )?(?:the |your )?games|(?:what|which) games(?: (?:do you (?:have|know|play)|are (?:there|here)|(?:can|could) (?:we|i|you) play|have you got)(?: here| with you| with us| together)*)?|what (?:can|could|shall|should) (?:we|i) play(?: .{1,20})?|(?:play|start|begin) (?:a |some )?games?|(?:let'?s |can we |i want to |wanna |do you want to )?play(?: a game| something)?(?: with (?:me|us))?(?: please)?|how do (?:i|we) play(?: with you| here)?", (GAMES_THERE,)),
+    (r"(?:and |ok |so )*(?:what now|now what|what next|now)(?: then)?|what (?:can|could|shall|should|do) (?:we|i) play(?: .{1,40})?|what (?:can|could|shall|should) we do(?: (?:now|next|here|today|tonight|together))*|(?:suggest|pick) (?:us )?a game(?: for us)?", BORED),
+    (r"what (?:does|is|happens (?:with|to|in)|can i do with) (?:the |our |this )?(?:cherry )?tree(?: do| for)?(?: here)?|(?:how|why) (?:do|should|can) (?:i|we) water (?:it|the tree)", ("It drinks, and it grows. Each of you waters it once a day, and one day it blooms. Until then, somebody may move in. 🌱",)),
+    (r"what is (?:the |our |this )?(?:island|jar|museum)(?: for)?", ("Something we fill together. The island gets its names from you, the jar your good moments, the museum your excuses. 🌸",)),
+    (r"(?:show me |list )?(?:the |your )?games|(?:what|which) games(?: (?:do you (?:have|know|play)|are (?:there|here)|(?:can|could) (?:we|i|you) play|have you got)(?: here| with you| with us| together)*)?|(?:play|start|begin) (?:a |some )?games?|(?:let'?s |can we |i want to |wanna |do you want to )?play(?: a game| something)?(?: with (?:me|us))?(?: please)?|how do (?:i|we) play(?: with you| here)?", (GAMES_THERE,)),
     (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?", (HOW_TO_DUEL,)),
     (r"(?:(?:please |can we |let'?s )?(?:tell|write|start|begin|continue|play|show) )?(?:me |us )?(?:a |the |our |another )?(?:bedtime )?story(?: please)?", (STORIES,)),
     (r"(?:(?:please |can you )?(?:quiz|test) (?:me|us)|(?:play |start )?(?:a )?(?:quiz|trivia)|ask (?:me|us) (?:something|a question))(?: please)?", ("Say \"Sakura, twenty questions\", or type `/quiz game:petals`. 🧠",)),
     (r"(?:play )?(?:guess (?:my|your|the) word|hangman|petals)", ("That is `/quiz game:petals`: I think of a word, and you all have seven petals. 🌸",)),
     (r"(?:give me |can i have |what is |i want )?(?:a |my )?title(?: please)?", ("Type `/title`, and I look at what you did here today. Titles must be earned. 🎖️",)),
-    (r"(?:show )?(?:me )?(?:the |my |our )?(?:scores?|leaderboard)|who (?:won|is winning|wins)", ("`/scores` counts everything, and \"what did we do today?\" tells you what happened here.",)),
     (r"how (?:do|can) (?:i|we) (?:stop|end|leave|quit)(?: playing)?(?: (?:the|this|a|that))?(?: game)?|(?:stop|end|quit) (?:the |this )?game|(?:we )?give up", (NO_GAME,)),
     (r"(?:(?:it(?: i|')?s|what|today is|such)(?: just)?(?: such)? )?(?:an? )?(?:so |very |really )?(?:dull|boring|slow|grey|gray|long) (?:day|morning|afternoon|evening|week|monday|tuesday|wednesday|thursday|friday|sunday)(?: today| here)?|it(?: i|')s (?:only |just |a )?tuesday|(?:nothing|not much) (?:happens|ever happens|is happening|is going on)(?: here| today)?", DULL),
     (r"i give up", ("If you mean a game: none is running here. If you mean more than that: tell somebody who likes you, today. I am listening too. 🌸",)),

@@ -21,6 +21,7 @@ import play
 import reminders
 import story
 from brain import pieces
+from guessing import Cards
 from hideout import Hideout
 from newsroom import Newsroom
 from newyear import NewYear
@@ -52,7 +53,7 @@ class DigUp(Shelf):
         return "\n".join(lines) or "Nothing is buried. For example: `/capsule opens:1 march name:What we hope for`"
 
 
-class Together(NewYear, Newsroom, Hideout, Paths):
+class Together(NewYear, Newsroom, Hideout, Paths, Cards):
     def __init__(self, anywhere: Any):
         self.anywhere, self.bot = anywhere, anywhere.bot
         self.offered: dict[str, tuple[int, int, str]] = {}  # promises that wait for a yes, and are written nowhere

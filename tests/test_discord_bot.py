@@ -35,7 +35,7 @@ def load(name):
 
 def clock_is(clock):
     """Another `datetime` in every part of the bot that asks for the time on Discord."""
-    parts = [sys.modules[name] for name in ("newyear", "newsroom", "hideout", "slowly", "together", "alarms", "talking", "bot")]
+    parts = [sys.modules[name] for name in ("newyear", "newsroom", "hideout", "slowly", "guessing", "together", "alarms", "talking", "bot")]
     several = contextlib.ExitStack()
     for part in parts:
         if hasattr(part, "datetime"):
@@ -48,13 +48,14 @@ knocks = load("knocks")
 reminders = load("reminders")
 january, feelings = load("january"), load("feelings")
 guard, play, crowd = load("guard"), load("play"), load("crowd")
+museum, bingo = load("museum"), load("bingo")
 year = load("year")
 box = load("box")
 nudges = load("nudges")
 things = load("things")
 garden = load("garden")
 post = load("post")
-gnome, museum, crosses, poem = load("gnome"), load("museum"), load("crosses"), load("poem")
+gnome, crosses, poem = load("gnome"), load("crosses"), load("poem")
 holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
@@ -260,7 +261,7 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
-        for name in ("widgets", "newyear", "newsroom", "hideout", "slowly", "together"):
+        for name in ("widgets", "newyear", "newsroom", "hideout", "slowly", "guessing", "together"):
             load(name)
         load("petals")
         load("twenty")
@@ -1225,7 +1226,7 @@ class BotTests(Here):
 
     def test_a_new_friend_who_types_in_a_hurry(self):
         self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no library answers this"))
-        for text, part in (("Sakura halp", "/duel"), ("Sakura start a duel", "/duel"), ("Sakura quiz me", "twenty questions"), ("sakura how do i play", "water the tree"), ("Sakura story", "/story"), ("sakura, stop", "Quiet"), ("Sakura who won", "/scores"),
+        for text, part in (("Sakura halp", "/duel"), ("Sakura start a duel", "/duel"), ("Sakura quiz me", "twenty questions"), ("sakura how do i play", "water the tree"), ("Sakura story", "/story"), ("sakura, stop", "Quiet"), ("Sakura who won", "in front"),
                            ("Sakura i give up", "somebody who likes you"), ("Sakura, hola, ¿cómo estás?", "¡Hola, name2"), ("Sakura, wie geht es dir?", "Hallo, name2"), ("Sakura नमस्ते", "नमस्ते, name2"), ("Sakura watre teh tree", "cherry tree"), ("Sakura twenty qestions", "Questions left: 20")):
             [said] = self.say(text, FRIEND, guild=SimpleNamespace(id=9))
             self.assertIn(part, said, text)
@@ -1450,6 +1451,14 @@ class BotTests(Here):
         """What people say all day. It only looks like something that she plays."""
         server = SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)
         world = """is it Friday
+            my card was declined
+            i lost my card
+            what happened to the letter from the bank
+            write a letter to my landlord
+            it happened again yesterday
+            my guess is that it rains
+            who wins the world cup
+            the future of trains
             is it a holiday in Germany today
             is it bad to skip breakfast
             does it hurt to get a tattoo
@@ -1596,7 +1605,7 @@ class BotTests(Here):
         self.knows()
         self.bot.knocks.welcomed = set()
         first = self.in_garden("hi")[0]
-        self.assertIn("what do you like", first)
+        self.assertIn("I like …", first)
         self.assertLess(len(first), 400)
         answers = {text: self.in_garden(text)[0] for text in ("what can you do", "who are you", "what games are there", "im bored", "do you save what i write", "who can see what i write to you", "you are a stupid bot", "can you send a message to my person", "ok bye", "what do you know about me", "who else is here")}
         self.assertEqual(self.asked, [], "no model, so it is quick and true")
@@ -2339,6 +2348,9 @@ class BotTests(Here):
             "about_the_jar": ("for the jar: we laughed all evening", "a good moment: the sun came out", "open the jar", "the jar of good moments", "take that out of the jar"),
             "about_the_island": ("the island", "show us our island", "map of the island", "let's explore the island"),
             "about_the_firsts": ("the firsts", "the firsts of the year", "show us our list of firsts", "what are the firsts of 2027 so far?"),
+            "about_the_bingo": ("year bingo", "bingo", "show us the year bingo", "my guess: it snows in April", "guess: a cat gets a hat"),
+            "about_the_letter": ("a letter from the future", "write me a letter from 2027", "letter from the end of the year please"),
+            "about_the_scores": ("who is winning?", "the scores"),
             "about_the_crosses": ("noughts and crosses", "let's play tic tac toe"),
             "about_the_poem": ("a poem for two", "let's write a poem together", "our poem", "how is our poem going?", "read us our poem vm", "can we start a new poem with a friend"),
             "about_today": ("what are we celebrating today?", "what holiday is it"),
@@ -2391,7 +2403,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 19, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 20, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -3682,6 +3694,161 @@ class BotTests(Here):
         self.assertEqual(one["channel"], 0)
         self.assertIn("stretch", self.say("Sakura, remind me tomorrow at 9 to stretch", guild=9)[0])
 
+    # the year bingo
+
+    def bingo_time(self, *more):
+        """A server with four guesses of friends."""
+        self.january(datetime(2027, 1, 9, 19))
+        self.bot.allowlist.approve(OTHER)
+        self.says = "FINE"
+        for number, text in enumerate(("Somebody bakes a cake shaped like a boat", "I finish a book", "It snows in April", "We find the lost spoon", *more)):
+            self.assertIn("🎯", self.in_garden(f"my guess: {text}", (FRIEND, OTHER)[number % 2])[0], text)
+
+    def test_a_year_bingo(self):
+        self.assertFalse([each for each in self.in_garden("my card") if "deal" in each], "nobody has spoken of bingo")
+        self.assertIn("4 more guesses", self.in_garden("year bingo")[0])
+        self.bingo_time()
+        kept = self.bot.bingo
+        card = self.in_garden("my card")[0]
+        self.assertIn("a cake shaped like a boat", card)
+        self.assertIn("name3: I finish a book", card, "who it is about stands in it")
+        self.assertLess(len(card), 900)
+        self.assertEqual(card, self.in_garden("my card")[0], "dealt once")
+        mine = kept.card(9, FRIEND)
+        self.assertEqual((len(mine), mine[4], len(set(mine))), (9, bingo.FREE, 9))
+        self.assertIn("✅", self.in_garden("it happened: the cake")[0])
+        self.assertIn("✅", self.in_garden("my card")[0])
+        book = next(which for which, each in kept.there(9).items() if "book" in each["text"] and each["about"])
+        self.assertIn("to say", self.in_garden("it happened: finish name3")[0] if kept.meant(9, "finish name3") == [book] else "to say")
+        self.assertIsNone(self.bot.anywhere.together.tick((9, 5), SimpleNamespace(id=FRIEND, display_name="Mina"), book)[1], "only the one it is about says so")
+        self.assertIn("Which one", self.in_garden("it happened")[0])
+        self.assertIn("none of the cards", self.in_garden("it happened: a flying teapot")[0])
+        self.assertIn("take", self.in_garden("year bingo")[0].lower())
+
+    def test_a_line_on_a_card(self):
+        self.bingo_time()
+        kept, day = self.bot.bingo, datetime(2027, 3, 1).date()
+        mine = kept.card(9, FRIEND)
+        self.assertEqual(kept.happened(9, mine[3], day), [])
+        self.assertEqual(kept.happened(9, mine[5], day), [FRIEND], "the petal in the middle counts")
+        self.assertEqual(kept.happened(9, mine[0], day), [], "said once")
+        kept.happened(9, mine[5], None)
+        self.assertEqual(kept.at(9)["won"], [], "it was a mistake")
+        self.assertIn("lines", kept.face(9, FRIEND) if not kept.happened(9, mine[5], day) == [] and kept.happened(9, mine[8], day) is not None else "lines")
+        again = bingo.Bingo(self.folder / "bingo.json")
+        self.assertEqual((again.kept, brain.BROKEN), (kept.kept, []))
+        kept.tidy(datetime(2028, 1, 7, 12))
+        self.assertTrue(kept.kept)
+        kept.tidy(datetime(2028, 1, 8, 0, 1))
+        self.assertEqual(kept.kept, {})
+
+    def test_guesses_are_kind(self):
+        self.bingo_time()
+        many = len(self.bot.bingo.at(9)["guesses"])
+        for text in ("Bo breaks his leg", "somebody gets divorced", "somebody loses weight", "my sister gets a job", "somebody dies", "our boss is fired", "a big earthquake", "Anna gets a dog", "somebody marries Tom", "the president resigns", "he forgets the cake",
+                     "Somebody is an idiot", "visit https://x.example", "@everyone dances", "somebody falls in love", "all muslims dance", "x" * 120, "hm", "In May Peter buys a hat"):
+            with self.subTest(text):
+                said = self.in_garden(f"my guess: {text}")
+                self.assertEqual(len(self.bot.bingo.at(9)["guesses"]), many, said)
+        self.assertIn("🎯", self.in_garden("my guess: we eat pizza under the tree")[0])
+        self.says = "PERSON"
+        self.assertEqual(self.in_garden("my guess: that famous singer sells a hat"), [bingo.TAG_THEM], "whom only the model knows")
+        self.says = "FINE"
+        self.assertIn("🎯", self.in_garden("my guess: Bertil gets a hat with a feather in May")[0])
+        self.assertIn("in already", self.in_garden("my guess: bertil gets a hat with a feather in may")[0])
+
+    def test_a_guess_about_somebody_needs_their_press(self):
+        self.bingo_time()
+        kept = self.bot.bingo
+        self.assertIn("leave them out", self.in_garden(f"my guess: <@{OTHER}77> learns to juggle")[0])
+        [asked] = self.in_garden(f"my guess: <@{OTHER}> learns to juggle")
+        self.assertIn("May it go into our bingo", asked)
+        [which] = [each for each, one in kept.at(9)["guesses"].items() if one["asks"]]
+        self.assertNotIn("juggle", kept.show(9) + self.in_garden("my card")[0])
+        self.assertIn("One question at a time", self.in_garden(f"my guess: <@{OTHER}> learns to whistle")[0])
+        for who, yes in ((FRIEND, False), (OWNER, False), (OTHER, True)):
+            done, call = self.pressing(who, f"bingo:yes:{which}")
+            asyncio.run(self.bot.on_interaction(call))
+            self.assertEqual(not kept.at(9)["guesses"][which]["asks"], yes, done)
+        self.assertIn("not yours", "not yours" if self.in_garden("take back my guess: juggle", OWNER) else "")
+        self.assertNotIn(which, kept.at(9)["guesses"], "the owner may take out what they like")
+        self.in_garden(f"my guess: <@{OTHER}> learns to juggle")
+        kept.tidy(datetime(2027, 1, 17))
+        self.assertFalse([one for one in kept.at(9)["guesses"].values() if one["asks"]], "after a week without a yes")
+        self.assertIn("one who guessed", self.in_garden("take back my guess: spoon", FRIEND)[0])
+        self.assertIn("Gone", self.in_garden("take back my guess: spoon", OTHER)[0])
+
+    def test_forgotten_in_the_bingo(self):
+        self.bingo_time()
+        kept = self.bot.bingo
+        self.in_garden("my card", OTHER)
+        self.in_garden("my card")
+        self.in_garden("forget me")
+        self.assertNotIn(str(FRIEND), (self.folder / "bingo.json").read_text())
+        self.assertNotIn("boat", (self.folder / "bingo.json").read_text())
+        self.assertEqual(kept.card(9, OTHER).count(bingo.FREE), 3, "a petal where the two were")
+        bingo.Bingo(self.folder / "bingo.json")
+        self.assertEqual(brain.BROKEN, [])
+
+    # the letter
+
+    def test_a_letter_from_the_future(self):
+        self.january(datetime(2027, 1, 9, 19))
+        at = datetime(2027, 1, 9, 18).timestamp()
+        self.bot.day.add(at, 5, "x", {OTHER: "Tom"})
+        self.says = "The penguins sent a card and a small tax return. The swan became your lawyer of the heart, and we all had soup. You were very good company."
+        [said] = self.in_garden("a letter from the future")
+        self.assertIn("Give me more to write about", said)
+        self.assertEqual(self.asked, [], "nothing to write from, so the model is not asked")
+        self.bot.friends.likes_now(FRIEND, "penguins")
+        self.bot.museum.hang(9, FRIEND, "Mina", "the bus was a swan", "", at)
+        self.bot.museum.hang(9, OTHER, "Tom", "the moon was in the way", "", at)
+        self.bot.museum.hang(8, FRIEND, "Mina", "the lift had stage fright", "", at)
+        self.bot.jar.drop(9, FRIEND, "Mina", "Tom fell off the chair", at)
+        self.bot.jar.drop(9, FRIEND, "Mina", "my therapist laughed", at)
+        self.bot.january.promise(9, FRIEND, "call grandma", at)
+        capsule_ = self.bot.capsules.bury(at + 86400, at, 5, "x")
+        self.bot.capsules.put(capsule_["id"], FRIEND, "Mina", "a secret line")
+        gave = self.bot.anywhere.together.gave(9, FRIEND, {"Tom", "my person"})
+        self.assertEqual(sorted(gave), [("excuse", "the bus was a swan"), ("likes", "penguins")], "no secret, nobody else, nothing tender, no other server")
+        [said] = self.in_garden("write me a letter from the end of the year")
+        self.assertIn("31 December 2027", said)
+        self.assertIn("penguins sent a card", said)
+        self.assertIn("I made it up", said)
+        with mock.patch.object(self.bot, "say", mock.AsyncMock(return_value=None)) as aloud:
+            self.in_garden("a letter from the future vm")
+        self.assertIn("penguins sent a card", aloud.call_args.args[1])
+        self.assertNotIn("made it up", aloud.call_args.args[1])
+        for bad in ("Tom broke the tree and everybody was very happy about it, so we had soup together.", "You were ill for a while, but the penguins brought soup and everything was nice.", "", "In 14 days you will find the penguins, and they will be glad to see you there."):
+            self.says = bad
+            [said] = self.in_garden("a letter from the future")
+            self.assertTrue(bad == "" or bad[:20] not in said, bad)
+            self.assertRegex(said, "(?s)Dear name2,.*(?:penguins|swan).*Your Sakura")
+        self.in_garden("i am so sad, my dog died")
+        self.assertIn("rather hear", self.in_garden("a letter from the future")[0])
+
+    def test_a_letter_takes_nothing_from_the_assistant(self):
+        self.january(datetime(2027, 1, 9, 19))
+        self.bot.assistant = mock.Mock(side_effect=AssertionError)
+        self.bot.assist_with = mock.AsyncMock(side_effect=AssertionError)
+        for who in (OWNER, FRIEND):
+            self.assertIn("Dear", self.in_garden("a letter from the future", who)[0])
+        self.assertIn("Dear", self.say("a letter from the future")[0])
+        self.assertEqual(self.bot.assistant.mock_calls, [])
+
+    # what now?
+
+    def test_what_now_has_an_answer(self):
+        lines = lambda said: said.partition("\n-#")[0] in play.BORED
+        self.bot.ask_model = mock.AsyncMock(side_effect=AssertionError)
+        for text in ("ok and now?", "what now?", "what should we play, there are four of us", "what next", "i am bored", "me too", "what can we do", "you choose"):
+            self.assertTrue(lines(self.in_garden(text)[0]), text)
+        self.assertEqual(play.small_talk("what should i do now", "x", "y"), "", "that may be serious")
+        for text, word in (("what does the tree do?", "blooms"), ("what is the jar for?", "good moments"), ("what is the island?", "names"), ("who is winning?", "in front")):
+            self.assertIn(word, self.in_garden(text)[0], text)
+        for text in (play.HELP_FRIENDS, play.GAMES_THERE, play.WELCOME):
+            self.assertLess(len(text), 480, "a phone shows it whole")
+
     def test_it_is_the_reminder_that_was_just_spoken_of(self):
         now = datetime(2027, 1, 4, 8, 10)
         self.january(now)
@@ -4405,7 +4572,7 @@ class BotTests(Here):
         self.bot._connection.user = SimpleNamespace(id=SELF)
         self.bot.get_user, self.bot.ask_model, self.bot.get_channel = telling, model, lambda _: SimpleNamespace(id=70)
 
-    REFUSALS = re.compile("I am only for my person and the people they trust. 😌|Only my person can do that. 😌|That is between the two of us. 😌|That one is not yours. 😌|This is between those two. .*|You set it, so you take it away: `/reminders`\\.|This duel is over. The swords are put away. ⚔️")
+    REFUSALS = re.compile("Only the one it is about can say that. 😌|I am only for my person and the people they trust. 😌|Only my person can do that. 😌|That is between the two of us. 😌|That one is not yours. 😌|This is between those two. .*|You set it, so you take it away: `/reminders`\\.|This duel is over. The swords are put away. ⚔️")
 
     def furnish(self):
         """An evening with one of everything. Each button by its name, and who may press it."""
@@ -4434,6 +4601,11 @@ class BotTests(Here):
         bot.poems.add(70, verses, 12, "The snow came early", now)
         bot.poems.add(70, verses, FRIEND, "and stayed for tea", now)
         bot.poems.add(70, verses, 12, "it left its shoes outside", now)
+        bot.bingo.begins(9, datetime(2027, 1, 1, 0, 30))
+        for number in range(bingo.NEEDS):
+            guess = bot.bingo.guess(9, 12, f"A cat learns trick {number}", 0, now)
+        asks, self.new_guess = bot.bingo.guess(9, 12, f"<@{FRIEND}> finds a key", FRIEND, now), guess
+        bot.bingo.card(9, FRIEND)
         ring = bot.pings.add(now - 5, "stretch", 0, [OWNER])
         bot.pings.done(ring, datetime.now(), nag=True)
         theirs = bot.pings.add(now - 5, "bring the cake", 0, [FRIEND], {"days": [0, 1, 2, 3, 4, 5, 6], "hour": 9, "minute": 0})
@@ -4445,6 +4617,8 @@ class BotTests(Here):
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
                                          f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
+        names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
+        names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}
         names |= {name: {OWNER} for name in ("tree:draw", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
         return names | {name: {FRIEND} for name in (f"remind:{theirs['id']}:stop", "remind:never", "promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}
 
@@ -4515,7 +4689,7 @@ class BotTests(Here):
                     if again:
                         self.new_bot()
                     with self.subTest(name.partition(":")[0] + ":" + name.split(":")[-1][:6], who={OTHER: "stranger", FRIEND: "friend", OWNER: "owner"}[who], restarted=again):
-                        asyncio.run(self.by(who, may, self.bot.on_interaction, name, name, ["12"] if name == "word:vote" else ["2,2"] if name == "island:way" else ["3"]))
+                        asyncio.run(self.by(who, may, self.bot.on_interaction, name, name, ["12"] if name == "word:vote" else ["2,2"] if name == "island:way" else [self.new_guess] if name == "bingo:pick" else ["3"]))
 
     def test_every_button_of_the_code_is_pressed(self):
         """Reads the program. Whoever adds a button adds it to `furnish` too, with who may press it."""

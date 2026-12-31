@@ -2,6 +2,7 @@
 
 import logging
 import random
+import re
 import secrets
 import time
 from datetime import datetime
@@ -9,9 +10,11 @@ from typing import Any
 
 import discord
 
+import bingo
 import feelings
 import guard
 import january
+import museum
 import play
 import year
 from widgets import BLUE, GREEN, GREY, NOBODY, OneText, button, buttons, chosen, for_friends, whisper
@@ -40,6 +43,41 @@ class NewYear:
                  f"🫙 {many(len(moments), 'good moment lies', 'good moments lie')} in the jar." if (moments := [each for each in bot.jar.moments(place, now.timestamp()) if datetime.fromtimestamp(each["at"]).year == now.year]) else "",
                  f"🗳️ {many(len(words), 'word wants', 'words want')} to be our word of the year. Tomorrow I count." if words else "🗳️ We have no word for the year yet. Today is the last day to give one."]
         return "\n".join([f"🌅 **The first week of {now.year} is almost full.** One down, and it was a good one to have you in.", *filter(None, lines), "The lists close tonight. The rest of the year stays open. 🌸"])
+
+    def gave(self, place: int, who: int, names: set[str]) -> list[tuple[str, str]]:
+        """What somebody gave to the games and showed there themselves: in this server, or in a private chat in all of them. No promise, no line of a capsule, nothing tender, and nothing with somebody else in it."""
+        bot, now = self.bot, datetime.now()
+        here = lambda kept: [one for each, one in kept.kept.items() if not place or each == str(place)]
+        found = [("likes", bot.friends.liking(who))]
+        found += [("wish", wishes[str(who)]["text"]) for one in here(bot.years) for of, wishes in one["wishes"].items() if of == str(now.year) and str(who) in wishes]
+        found += [("excuse", each["text"]) for one in here(bot.museum) for each in one["pieces"] if each["who"] == who]
+        found += [("moment", each["text"]) for one in here(bot.jar) for each in one["moments"] if each["who"] == who]
+        found += [("place", each["name"]) for one in here(bot.island) for each in one["fields"].values() if each["who"] == who and each["name"]]
+        found += [("guess", each["text"]) for one in here(bot.bingo) for each in one["guesses"].values() if each["who"] == who and not each["asks"]]
+        sore = lambda text: january.TENDER.search(text) or bingo.SORE.search(text) or museum.REAL.search(text) or bingo.KIN.search(text) or play.TOUCHY.search(text) or feelings.is_sad(text) or guard.is_mean(text) or "<@" in text
+        named = lambda text: any(len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I) for name in names)
+        kinds: dict[str, list[tuple[str, str]]] = {}
+        for kind, text in found:
+            if text and not sore(text) and not named(text) and (kind == "place" or not bingo.a_name_in(text)):
+                kinds.setdefault(kind, []).append((kind, " ".join(text.split())[:120]))
+        return random.sample([random.choice(each) for each in kinds.values()], len(kinds))
+
+    async def letter_from_then(self, message: discord.Message) -> tuple[str, str]:
+        """A letter from the end of the year, for the one who asks. The whole message, and only the words, to be read aloud."""
+        bot, who, year_ = self.bot, message.author, year.new_one(datetime.now())
+        if self.is_no_moment(message):
+            return "The letter can wait. Today I would rather hear how you are. 🌸", ""
+        mine, name = who.id == bot.settings.owner, guard.name(who.display_name)
+        names = {each for seen in bot.day.seen for each in seen[3].values()} | {bot.settings.owner_name}
+        things = self.gave(getattr(message.guild, "id", 0), who.id, names - {name})
+        said = ""
+        if things and (mine or bot.asked.take(who.id, time.time())):
+            async with message.channel.typing():
+                said = (await self.anywhere.quick(year.WRITER.format(year=year_, who=name), "\n".join(f"{year.CALLED[kind]}: {text}" for kind, text in things[:3])))[0]
+        text = year.letter_in(said, names - {name}) or year.letter_of(things)
+        clean = discord.utils.escape_markdown
+        more = "-# I made it up, out of what you gave to our games" if things else "-# Give me more to write about: \"Sakura, I like …\", or \"my excuse: …\""
+        return f"{play.pick(year.STAMP).format(year=year_)}\n> Dear {clean(name)},\n> {clean(text)}\n> Your Sakura 🌸\n{more}", f"Dear {name}. {text} Your Sakura."
 
     def small_promise(self) -> tuple[str, Any]:
         if not year.can_wish(datetime.now()):
