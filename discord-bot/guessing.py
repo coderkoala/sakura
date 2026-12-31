@@ -16,7 +16,7 @@ import voice
 import year
 from widgets import BLUE, GREEN, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
-PEOPLE = re.compile(r"\W*(?:(?:and|so) )?who(?: are|'re|'s| is) (?:(?:all )?(?:these|those|the)(?: \w+)? (?:people|guys|friends|folks|persons)|they(?: all)?|all of them|(?:every(?:body|one)|all) here|here)(?: here| in here| in this channel)?\W*", re.I)
+PEOPLE = re.compile(r"\W*(?:(?:and|so) )?(?:who(?: are|'re|'s| is) (?:(?:all )?(?:these|those|the)(?: \w+)? (?:people|guys|friends|folks|persons)|they(?: all)?|all of them|(?:every(?:body|one)|all) here|here)|who (?:was|has been|came|came by|wrote))(?: here| in here| in this channel)?\W*", re.I)
 IN_A_SERVER = "Bingo belongs to a server, where others can guess, too. Say it to me there. 🎯"
 NOT_YOURS = "Only the one who guessed it, or whom it is about, can do that. 🌸"
 

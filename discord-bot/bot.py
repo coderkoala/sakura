@@ -7,6 +7,7 @@ import functools
 import logging
 import os
 import re
+import signal
 import sys
 import time
 from collections import deque
@@ -133,6 +134,9 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.last: dict[int, str] = Few()  # what was said last in each channel, for "say it as a voice message"
         self.lines: dict[Any, Waiting] = {}  # what she says to somebody in a channel while an answer takes long
         self.turns = Locks()
+        self.unanswered: list[discord.Message] = []  # questions that somebody waits for
+        self.ears: set[asyncio.Task[None]] = set()
+        self.leaves: asyncio.Task[None] | None = None
         self.rota, self.rush = crowd.Rota(), crowd.Rush()
         self.deleted: deque[int] = deque(maxlen=200)  # messages that somebody took back: nobody waits for an answer to them
         self.waiting: dict[int, asyncio.Future[bool]] = {}  # channels where something waits for the owner's yes
@@ -165,6 +169,24 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         twenty.restore(self.anywhere)
         self.clockwork, self.ringing = asyncio.create_task(self.keep_time()), asyncio.create_task(self.keep_ringing())
         self.telling = asyncio.create_task(self.tell_commands())
+        with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):  # only in the main thread of a Linux computer
+            asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, self.is_stopped)
+
+    def is_stopped(self) -> None:
+        """The service is stopped or started anew."""
+        if self.leaves is None:
+            self.leaves = asyncio.create_task(self.last_words())
+
+    async def last_words(self) -> None:
+        """What is not written down yet, a word to whoever waits, and then the end comes as it always did."""
+        try:
+            self.day.save()
+            await self.says_goodbye()
+        except Exception as exc:
+            log.warning("No last words: %s: %s", type(exc).__name__, exc)
+        finally:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            os.kill(os.getpid(), signal.SIGTERM)
 
     async def tell_commands(self) -> None:
         """Beside the login and not before it: after some quick restarts Discord lets this wait for a long time, and until then she would be deaf and ring nothing."""

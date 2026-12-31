@@ -9,7 +9,7 @@ import random
 import re
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,9 +18,11 @@ from typing import Any
 import aiohttp
 import discord
 
+import canvas
 import crowd
 import drawing
 import feelings
+import garden
 import guard
 import nudges
 import play
@@ -33,6 +35,7 @@ from widgets import NOBODY
 log = logging.getLogger("bot")
 GIPHY = "https://api.giphy.com/v1/gifs/search"
 MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server says that it is loading
+GOODBYE = 4.0  # seconds that a stop may wait for the last words
 SAYS_WAIT = 8.0  # seconds until she says that it takes longer
 MOMENT = ("One moment, I am still writing. It gets better towards the end. ✍️", "One moment, I am thinking with all my petals. 🌸", "One moment, I am arguing with a comma, and it is winning. ✍️", "One moment. Good things take a while, and I am making one. ⏳", "One moment, I have ink up to the elbows. ✍️")
 MOMENT_PLAIN = ("One moment, I am here.", "One moment. I am taking my time for this.")
@@ -79,13 +82,20 @@ PRIVATE = re.compile(  # what the owner asks in a server, and only the owner may
     r"|\bwhat (?:do i have|have i got) (?:on|to do|due|planned|today|tomorrow|this|next|for|coming)\b|\bwhat(?:'?s| is) on (?:for )?(?:today|tomorrow|tonight|this week|next week)\b|\bwhat did i (?:note|save|write down)\b|\bwhat did i (?:do|spend|eat|write|note|save) (?:yesterday|today|last|on|this|in)\b|\bwhat(?:'?s| is) due\b|\bam i (?:free|busy)\b"
     r"|^(?:please )?(?:(?:take|make|add|save) a note|note(?: down)?|write down)(?: that\b|:)|\bwhat (?:was|is) the (?:[\w'-]+ ){0,4}(?:password|pin|door code)\b"
     r"|\bservers?\b.*\b(?:reachable|online|offline|up|down|alive|running)\b|\bping (?:my|the)\b|^(?:please )?(?:(?:put|move|push|shift) (?:the|my) .+ (?:off|back|to|by|until)|(?:cancel|postpone|reschedule) (?:the|my) \w+)\b", re.I | re.S)
+STILL_OPEN = re.compile(r"\W*(?:what(?: i|')?s (?:still |currently )?(?:open|running|unfinished|going on|waiting)|(?:what|which) games are (?:still )?(?:open|running|going on)|(?:is |are )?(?:any |a )?games? (?:still )?(?:open|running))(?: (?:here|now|right now|at the moment))*\W*", re.I)
+ASKS_HELP = re.compile(r"\W*(?:what can you do(?: for me| here)?|help(?: me)?|(?:what|which) commands(?: are there| do you have)?|commands|menu|how do i use you)\W*(?:please\W*)?", re.I)
+WHO_CALLED = re.compile(r"\W*(?:who (?:has |have )?(?:called|knocked|asked for|wrote to) you|(?:did|has) (?:anybody|anyone|somebody|someone) (?:new )?(?:call|called|knock|knocked|ask(?:ed)? for)(?: you)?(?: at the door)?)(?: (?:while i was away|lately|today|yesterday|this week))?\W*", re.I)
+FOR_ME = re.compile(r"\W*(?:did|has) (?:anybody|anyone|somebody|someone) (?:ask(?:ed)?(?: for| about)?|mention(?:ed)?|miss(?:ed)?|need(?:ed)?|look(?:ed)? for) (?:for )?me(?: here| lately| today| while i was away)*\W*", re.I)
+NOT_NOTED = "That I do not write down: I only listen when somebody says my name. `/catchup` reads you the last messages here. For the missing you, there is me. 🌸"
+CALLED = "Whoever calls me and is not on my list stands in our direct messages, with a button to let them in. `!allowed` shows the last day once more. 🚪"
+CALLED_OFF = "I do not tell you about strangers who call me: that is switched off in `/settings`. 🚪"
 ALONE = ("That one is for you alone. I wrote it to you. 💌", "Not in front of everybody. Look into our direct messages. 💌", "I whispered it to you, in our direct messages. 💌")
 
 
 class Waiting:
     """One short line when an answer takes long. The answer takes its place, so it does not stay."""
 
-    def __init__(self, send: Callable[[str], Any], lines: tuple[str, ...]):
+    def __init__(self, send: Callable[[str], Any], lines: Callable[[], tuple[str, ...]]):
         self.send, self.lines = send, lines
         self.sending = False
         self.task = asyncio.create_task(self.later())
@@ -94,7 +104,7 @@ class Waiting:
         await asyncio.sleep(SAYS_WAIT)
         self.sending = True  # from here on it is not broken off, or nobody would know of the line
         try:
-            return await self.send(play.pick(self.lines))
+            return await self.send(play.pick(self.lines()))
         except discord.HTTPException:
             return None
 
@@ -156,7 +166,7 @@ class Talking:
     async def in_turn(self, message: discord.Message, question: str, mine: bool, called: bool, aloud: bool) -> bool:
         """The answer, when it is their turn. True when a friend has edited the message meanwhile: then it is another question."""
         asked = message.content
-        async with message.channel.typing(), self.turn_of(message.channel.id, message.author.id):  # one after the other, or the answers get mixed up; who waits sees that she has heard them
+        async with self.has_heard(message), message.channel.typing(), self.turn_of(message.channel.id, message.author.id):  # one after the other, or the answers get mixed up; who waits sees that she has heard them
             if not self.allowlist.allows(message.author.id) or self.taken_back(message):  # revoked or deleted while waiting
                 return False
             if not mine and message.content != asked:
@@ -169,7 +179,7 @@ class Talking:
                 if question:
                     key = message.channel.id, message.author.id
                     plain = key in self.lately.sad or feelings.is_sad(question) or feelings.is_serious(question)
-                    self.lines[key] = Waiting(message.channel.send, MOMENT_PLAIN if plain else drawing.PAINTS if drawing.asked(question) else MOMENT)
+                    self.lines[key] = self.waiting_line(message, MOMENT_PLAIN if plain else drawing.PAINTS if drawing.asked(question) else MOMENT)
                     try:
                         answer, gif, files = await self.answer(message, question, mine, aloud)
                     except BaseException:
@@ -198,7 +208,7 @@ class Talking:
                     answer = f"{written}\n-# {problem}".strip() if problem else written if problem == "" else ""
             except ModelError as exc:
                 log.warning("No answer from the language model: %s", exc)
-                await self.reply(message, "The language model does not answer right now. Try again in a while." if mine else "My head does not answer right now. Try again in a few minutes.")
+                await self.reply(message, "The language model does not answer right now. Try again in a while." if mine else crowd.NO_TURN if isinstance(exc, crowd.NoTurn) else "My head does not answer right now. Try again in a few minutes.")
                 return False
             if self.taken_back(message):
                 if line is not None:
@@ -211,6 +221,52 @@ class Talking:
             for each in files:
                 await message.channel.send(file=discord.File(each))
             return False
+
+    @contextlib.asynccontextmanager
+    async def has_heard(self, message: discord.Message) -> AsyncIterator[None]:
+        """While somebody else is answered, an ear stands under the message: "typing" does not say whom she means. It goes when the answer is there."""
+        waits = self.rota.is_busy() or self.turn_of(message.channel.id, message.author.id).locked()
+        ear = asyncio.create_task(self.shows_ear(message)) if waits else None
+        self.unanswered.append(message)
+        try:
+            yield
+        finally:
+            self.unanswered.remove(message)
+            if ear is not None:
+                self.ears.add(gone := asyncio.create_task(self.hides_ear(message, ear)))  # nobody waits for that
+                gone.add_done_callback(self.ears.discard)
+
+    async def shows_ear(self, message: discord.Message) -> bool:
+        try:
+            await message.add_reaction(crowd.EAR)
+            return True
+        except (AttributeError, discord.HTTPException):  # no such message on Discord, or she may not
+            return False
+
+    async def hides_ear(self, message: discord.Message, ear: asyncio.Task[bool]) -> None:
+        with contextlib.suppress(discord.HTTPException):
+            if await ear:
+                await message.remove_reaction(crowd.EAR, self.user)
+
+    def waiting_line(self, message: discord.Message, lines: tuple[str, ...]) -> Waiting:
+        """Under the question, so that everybody sees whose answer comes there. A friend whose turn has not come hears that, and not that she is writing."""
+        who, name = message.author.id, guard.name(message.author.display_name)
+
+        async def send(text: str) -> Any:
+            try:
+                return await message.reply(text.replace("{who}", name), mention_author=False)
+            except discord.HTTPException:
+                return await message.channel.send(text.replace("{who}", name))
+
+        def fitting() -> tuple[str, ...]:
+            return lines if not self.rota.is_waiting(who) else crowd.QUEUED_PLAIN if lines is MOMENT_PLAIN else crowd.QUEUED
+
+        return Waiting(send, fitting)
+
+    async def says_goodbye(self) -> None:
+        """She is stopped, and some still wait for an answer. They hear of it, so that nobody waits for nothing."""
+        if waiting := list(self.unanswered):
+            await asyncio.wait([asyncio.ensure_future(self.reply(each, crowd.GOES)) for each in waiting], timeout=GOODBYE)
 
     def taken_back(self, message: discord.Message) -> bool:
         """A friend has deleted the question, so nobody waits for the answer. What the owner asks is always answered."""
@@ -249,7 +305,7 @@ class Talking:
             await waited.gone()
         said = await ask(card)
         if waited:
-            self.lines[key] = Waiting(message.channel.send, waited.lines)
+            self.lines[key] = Waiting(waited.send, waited.lines)
         return said
 
     async def reply(self, message: discord.Message, text: str, **more: Any) -> None:
@@ -420,7 +476,7 @@ class Talking:
             self.shared[author.id] = shared[1]
         elif (fewer := IF_ONLY.fullmatch(question)) and author.id in self.shared and int(fewer["people"]) > 1:
             question = f"split {self.shared[author.id]} between {fewer['people']} people"
-        if re.fullmatch(r"\W*(?:and )?(?:another|one more|more)(?: one)?(?: please| pls)?\W*", question, re.I) and before in play.JOKES:
+        if re.fullmatch(r"\W*(?:and )?(?:another|one more|more|again)(?: one)?(?: please| pls)?\W*", question, re.I) and before in play.JOKES:
             question = "tell me a joke"
         if re.fullmatch(r"\W*(?:me too|same(?: here)?|us too|(?:no|nah|something|anything) ?(?:else)?|another|you (?:choose|pick|decide))\W*", question, re.I) and before in play.BORED:  # the answer to that was no help
             question = "what now"
@@ -428,7 +484,7 @@ class Talking:
             return said
         if ABOUT_ME.fullmatch(question):
             return self.known_of(author.id)
-        if not sad and len(question) < 30 and play.GREETS.fullmatch(question) and (thing := self.friends.liking(author.id)) and random.random() < 0.4:
+        if not sad and len(question) < 30 and play.GREETS.fullmatch(question) and "again" not in question.lower() and (thing := self.friends.liking(author.id)) and random.random() < 0.4:
             return play.pick(ASKS_AFTER).format(who=who, thing=thing)
         if said := play.small_talk(question, named, owner, whose) or play.small_talk(play.meant(question), named, owner, whose):
             return said
@@ -491,7 +547,16 @@ class Talking:
     async def thought_out(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
         conversation, owner, who = message.channel.id, self.settings.owner_name, guard.name(message.author.display_name)
         if message.guild is not None and play.RECAP.fullmatch(question):
-            return self.recap(conversation), ""
+            return self.recap(conversation, message.guild), ""
+        if message.guild is not None and STILL_OPEN.fullmatch(question):
+            going = self.still_open(getattr(message.guild, "id", message.guild), conversation)
+            return "\n".join(["What waits here:", *(f"• {each}" for each in going)]) if going else "Nothing waits here. Say \"what now?\", and we begin something. 🌸", ""
+        if mine and ASKS_HELP.fullmatch(question):
+            return self.help_for(message.author.id), ""
+        if mine and FOR_ME.fullmatch(question):
+            return NOT_NOTED, ""
+        if mine and WHO_CALLED.fullmatch(question):
+            return (CALLED if self.places.kept["knock"] else CALLED_OFF), ""
         foreign = not mine and play.is_foreign(question)
         english = await self.ask_model([], question, TRANSLATE, 0, people=False) or question if foreign else question
         if foreign and (said := self.at_once(message.author, english, channel=conversation)):  # what is heavy is heavy in every language
@@ -569,11 +634,31 @@ class Talking:
             answer = guard.without_gossip(told, owner, together) or (play.pick(play.GUARDED).format(owner=owner) if told else "")
         return "" if not mine and (re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
 
-    def recap(self, channel: int) -> str:
-        """ "What did we do tonight?": her own notes, word for word. The model needed ten seconds to say the same."""
+    def recap(self, channel: int, guild: Any = None) -> str:
+        """ "What did we do tonight?": her own notes, word for word. The model needed ten seconds to say the same. When nothing happened in the last day, what her games know about the week."""
         done = [line.removeprefix("- ") for line in self.day.games(channel, time.time(), more=False).splitlines()]
         lines = list(dict.fromkeys(done))[-8:]
-        return "\n".join(["From my notes of the last day:", *(f"• {each}" for each in lines)]) if lines else "My notes of the last day are empty. Say \"water the tree\", or `/duel` somebody."
+        if lines:
+            return "\n".join(["From my notes of the last day:", *(f"• {each}" for each in lines)])
+        place = getattr(guild, "id", guild) or 0
+        week = [text for _kind, text in self.anywhere.together.headlines(place, channel, self.post.at(place)["before"])]
+        going = self.still_open(place, channel)
+        if week or going:
+            return "\n".join(["The last day was quiet." + (" From the week:" if week else ""), *(f"• {each}" for each in week[:5]), *(["What waits here:", *(f"• {each}" for each in going)] if going else [])])
+        return "My notes of the last day are empty. Say \"water the tree\", or `/duel` somebody."
+
+    def still_open(self, place: int, channel: int) -> list[str]:
+        """What somebody could go on with here, from the files of the games. No names, and nothing of what anybody wrote."""
+        tree, wishes, lines = self.trees.at(place), len(self.canvas.at(place)["wishes"]), len(self.stories.at(channel))
+        verse, board = self.poems.at(channel), self.crosses.kept.get(str(channel))
+        capsules = [f"a time capsule, which opens <t:{int(each['at'])}:R>" for each in self.capsules.coming() if each["channel"] == channel]
+        return list(filter(None, (
+            f"our tree, watered {tree['water']} of {garden.FULL} times: \"water the tree\"" if tree["water"] else "",
+            f"our picture, with {wishes} of {canvas.MOST} wishes: \"our picture\"" if 0 < wishes < canvas.MOST else "",
+            f"a story without an end, {lines} {'line' if lines == 1 else 'lines'} so far: `/story`" if lines else "",
+            "a poem that wants its next line: \"a poem for two\"" if verse and verse["lines"] and not verse["done"] else "",
+            "a board with petals and leaves: \"noughts and crosses\"" if board and board["moves"] else "",
+            "a story with holes, which needs words now" if channel in self.holes else "", *capsules[:1])))
 
     def record(self, message: discord.Message, sure: bool) -> str:
         """What she saw of the games in this channel, and the titles she gave: the same for everybody, because all of it happened there."""

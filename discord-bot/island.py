@@ -55,9 +55,6 @@ class Island(Kept):
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place)) or {"number": 1, "whole": "", "went": {}, "fields": {START: {"who": 0, "name": "", "sign": SHORE}}}
 
-    def there(self, place: int) -> bool:
-        return str(place) in self.kept
-
     def begins_again(self, place: int, today: date) -> None:
         """When the island is whole, another one comes into sight on the next day that somebody looks."""
         one = self.at(place)

@@ -161,6 +161,8 @@ class Slowly:
         place, said = getattr(message.guild, "id", 0), self.without_me(message.content)
         if not place or self.post.out(message.author.id) or not (kind := self.firsts.fits(place, said, talk, datetime.now().date())):
             return ""
+        if kind == "question" and play.small_talk(said, "", self.settings.owner_name):  # "what can you do?" is no first question worth a page
+            return ""
         return "" if self.is_no_time_for_games(message, said) else kind
 
     async def note_a_first(self, message: discord.Message, talk: bool) -> None:

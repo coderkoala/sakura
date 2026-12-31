@@ -81,7 +81,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 - **Questions.** She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, and says where the answer is from. When she finds nothing, she says so.
 - **Talk.** An odd question like "bear or shark?" gets an opinion. When it sounds like real danger, she sends them to people who can help. Questions about you she does not answer.
 - **What she knows of them.** She remembers one thing that each of them likes. "What do you know about me?" and "who can see what I write?" get a true answer.
-- **Limits.** 30 questions an hour for each friend (`FRIEND_QUESTIONS_PER_HOUR`). When many write at once they take turns, one question each, and yours go first. Whoever sends more than five messages in ten seconds hears that she needs a moment. The program that knows your calendar and notes is never called for them.
+- **Limits.** 30 questions an hour for each friend (`FRIEND_QUESTIONS_PER_HOUR`). When many write at once they take turns, one question each, and yours go first. While somebody else is answered, a 👂 stands under a message until its own answer is there (she needs the permission **Add Reactions** for that; without it she only shows that she is typing). When she is stopped meanwhile, whoever still waits hears that they should ask again. Whoever sends more than five messages in ten seconds hears that she needs a moment. The program that knows your calendar and notes is never called for them.
 - **Checks.** What the model says to a friend is checked first: no insults, no unknown links, none of her instructions, no claims about you. The check goes by words, so it does not catch everything.
 
 **When a stranger calls her,** she stays silent and writes to you who it was and where, with **Let them in** and **Not now**. What they wrote is neither kept nor passed on. **Tell me who calls** in `/settings` switches that off.
@@ -114,7 +114,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | "Sakura, the newspaper" | The Petal Post, weekly: headlines from the games, and lines that friends hand in. You can strike a line before it is printed |
 | "Sakura, what are we celebrating today?" | A holiday that she has made up, another one each day |
 | "Sakura, draw a fox at night" | For friends: a small picture out of emoji. Real pictures only you can ask for |
-| `/scores`, "what did we do today?" | Who won what, and her notes of the last day |
+| `/scores`, "what did we do today?", "what did I miss?", "what is still open?" | Who won what, and her notes of the last day. After a quiet day: what happened in the week, and which games wait for the next move |
 | `/countdown`, `/roll`, `/ask8` | how long until then, dice, and an eight ball |
 
 With "vm" she reads the jar, the poem and the letter aloud. At most once a day in a server she mentions a game that fits what was just said, never when somebody is sad or serious, and a friend who comes back after a week finds a postcard from the gnome. "Sakura, no more tips" ends both, and "tips please" brings them back.

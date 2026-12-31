@@ -1362,6 +1362,8 @@ class BotTests(Here):
             return SimpleNamespace(edit=edit, delete=mock.AsyncMock(side_effect=lambda: seen.append(("deleted", ""))))
 
         async def reply(words=None, **_more):
+            if words in (*self.talking.MOMENT, *self.talking.MOMENT_PLAIN, *drawing.PAINTS):
+                return await send(words)
             seen.append(("reply", words))
 
         place = SimpleNamespace(id=5, send=send, typing=self.nothing_happens)
@@ -2225,6 +2227,120 @@ class BotTests(Here):
 
     def in_garden(self, text, who=FRIEND):
         return self.say(text, who, guild=SimpleNamespace(id=9, name="Garden", get_member=lambda who: None), mentions=[self.bot.user])
+
+    def test_the_first_ten_minutes_of_a_friend(self):
+        """What somebody tries who knows nothing yet. No model and no book is asked."""
+        self.bot.knocks.welcomed.add(FRIEND)
+        for text, said in (("join", "button"), ("start", "button"), ("again", "Gladly"), ("give me a hint", "yes or no"), ("play some music", "petals"), ("write a poem about rain", "a poem for two"), ("where is the tree?", "water the tree"),
+                           ("how do I water the tree?", "water the tree"), ("can I add you?", "to decide"), ("can i invite you to my server", "to decide"), ("delete my messages", "deleted nothing"), ("can you hear me?", "read you")):
+            self.assertIn(said, self.in_garden(text)[0], text)
+        for text in ("what's next?", "what else can we do?", "something else"):
+            self.assertIn(self.in_garden(text)[0], play.BORED, text)
+        self.assertIn("Borrow", play.SMALL_TALK[[bool(re.fullmatch(asked, "can i have you")) for asked, _ in play.SMALL_TALK].index(True)][1][0])
+        self.assertEqual(self.asked, [])
+        for text in ("go to paris", "play despacito on the piano", "what else is in the box?", "can you see the moon from here"):
+            self.assertEqual(play.small_talk(text, "Bo", "Kai"), "", text)
+        with mock.patch.object(self.bot, "is_no_time_for_games", return_value=False), mock.patch.object(self.bot.firsts, "fits", return_value="question"):
+            place = SimpleNamespace(content="what can you do?", guild=SimpleNamespace(id=9), author=SimpleNamespace(id=FRIEND))
+            self.assertEqual(self.bot.a_first(place, talk=True), "", "that is no first question")
+            place.content = "why do cats purr?"
+            self.assertEqual(self.bot.a_first(place, talk=True), "question")
+
+    def test_the_owner_is_back_after_two_weeks(self):
+        self.assertIn("are empty", self.in_garden("what did I miss?", OWNER)[0])
+        self.assertIn("Nothing waits", self.in_garden("what is still open?", FRIEND)[0])
+        self.bot.trees.water(9, FRIEND, datetime(2026, 1, 1).date())
+        self.bot.canvas.add(9, FRIEND, "Mina", "a fox", time.time())
+        self.bot.stories.add(5, FRIEND, "Mina", "A secret line.")
+        for text in ("what did I miss?", "what is new?", "how was the last week?", "what is still open?"):
+            [said] = self.in_garden(text, OWNER)
+            for part in ("1 of 24", "1 of 7", "1 line so far"):
+                self.assertIn(part, said, text)
+            self.assertNotRegex(said, "Mina|secret|fox")
+        self.assertIn("`!allowed`", self.in_garden("who called you while I was away?", OWNER)[0])
+        self.bot.places.change("knock", False)
+        self.assertIn("switched off", self.in_garden("who called you?", OWNER)[0])
+        self.assertIn("/catchup", self.in_garden("did anybody ask for me?", OWNER)[0])
+        self.assertIn("!help setup", self.in_garden("what can you do?", OWNER)[0])
+        self.assertIn(f"name{FRIEND % 10}", self.in_garden("who was here?", OWNER)[0])
+        self.assertEqual(self.asked, [])
+
+    def test_everybody_sees_that_they_were_heard(self):
+        """The owner gets a long answer, and two friends write meanwhile."""
+        self.knows("Tea is a drink.")
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        self.bot.allowlist.approve(OTHER)
+        seen = []
+
+        def writes(who, text):
+            def notes(what):
+                async def note(words=None, *_more, **_named):
+                    seen.append((who, what, words))
+                    return SimpleNamespace(edit=notes("edits"), delete=notes("deletes"))
+                return note
+
+            place = SimpleNamespace(id=5, send=notes("sends"), typing=self.nothing_happens)
+            message = SimpleNamespace(author=SimpleNamespace(id=who, bot=False, display_name=f"n{who % 10}", name="n"), webhook_id=None, content=text, guild=None, mentions=[], reference=None, channel=place,
+                                      reply=notes("replies"), add_reaction=notes("ear"), remove_reaction=notes("no ear"), id=who, attachments=[])
+            return asyncio.create_task(self.bot.on_message(message))
+
+        async def evening():
+            go = asyncio.Event()
+
+            async def slow(_wanted):
+                await go.wait()
+                return 200, json.dumps({"choices": [{"message": {"content": "Tea."}}]})
+
+            self.bot.when_it_is_there = slow
+            tasks = [writes(OWNER, "tell me a very long story about tea")]
+            await asyncio.sleep(0.05)
+            tasks += [writes(FRIEND, "what is tea?"), writes(OTHER, "what is tea made of?")]
+            for _look in range(200):
+                if sum(what == "replies" for _who, what, _words in seen) == 3:
+                    break
+                await asyncio.sleep(0.01)
+            before = list(seen)
+            go.set()
+            await asyncio.gather(*tasks)
+            await asyncio.gather(*self.bot.ears)
+            return before
+
+        del self.bot.ask_model  # the real one, with its turns
+        with mock.patch.object(self.talking, "SAYS_WAIT", 0.05):
+            before = asyncio.run(evening())
+        self.assertNotIn((OWNER, "ear", crowd.EAR), before, "nobody was before them")
+        for who in (FRIEND, OTHER):
+            self.assertIn((who, "ear", crowd.EAR), before)
+            [line] = [words for whom, what, words in before if (whom, what) == (who, "replies")]
+            self.assertIn(line, [each.format(who=f"n{who % 10}") for each in crowd.QUEUED], "under their own question")
+            self.assertEqual([what for whom, what, _words in seen if whom == who][-2:], ["edits", "no ear"])
+        self.assertEqual((self.bot.unanswered, self.bot.lines), ([], {}))
+
+    def test_a_turn_that_never_came(self):
+        self.knows("Tea is a drink.")
+        self.bot.ask_model = mock.AsyncMock(side_effect=crowd.NoTurn("too many"))
+        self.assertEqual(self.say("what is tea?", FRIEND), [crowd.NO_TURN])
+
+    def test_last_words(self):
+        """She is stopped while somebody waits. They hear of it, and what was not on the disk is written down."""
+        said, stopped = [], []
+
+        async def reply(words, **_more):
+            said.append(words)
+
+        async def goes():
+            self.bot.unanswered += [SimpleNamespace(reply=reply), SimpleNamespace(reply=mock.AsyncMock(side_effect=RuntimeError("away")))]
+            self.bot.is_stopped()
+            first = self.bot.leaves
+            self.bot.is_stopped()
+            self.assertIs(self.bot.leaves, first)
+            await first
+
+        with mock.patch.object(self.module.os, "kill", side_effect=lambda *what: stopped.append(what)), mock.patch.object(self.module.signal, "signal") as back, mock.patch.object(self.bot.day, "save") as saved:
+            asyncio.run(goes())
+        self.assertEqual((said, stopped), ([crowd.GOES], [(os.getpid(), self.module.signal.SIGTERM)]))
+        back.assert_any_call(self.module.signal.SIGTERM, self.module.signal.SIG_DFL)
+        saved.assert_called_once()
 
     def test_the_jar(self):
         self.knows("x")

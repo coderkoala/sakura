@@ -516,10 +516,6 @@ class Reminders:
             return self.add(at, old["words"], old["channel"], [who], put=old.get("put", 0) + 1, since=old.get("since", old["at"]), name="", root=root)
         return self.add(at, old["words"], old["channel"], old["people"], put=old.get("put", 0) + 1, since=old.get("since", old["at"]), name=old.get("name", ""), root=root)
 
-    def named(self, one: dict[str, Any], name: str) -> None:
-        one["name"] = name
-        self.keep()
-
     def let_go(self, one: dict[str, Any], now: float) -> dict[str, Any] | None:
         """It is done. When it had a name, that is remembered."""
         if not one.get("name"):
