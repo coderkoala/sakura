@@ -574,6 +574,9 @@ def _uses(match: re.Match[str]) -> str:
 
 def spoken(text: str, *, whole: bool = False) -> str:
     """A text for the screen, as somebody would read it out. `whole` leaves nothing out: for what a yes is about."""
+    if re.search(r"[┤└█]", text):  # a chart is for the eye, and so is the line of dates below it
+        rows = text.split("\n")
+        text = "\n".join(row for at, row in enumerate(rows) if not re.search(r"[┤│└█]", row) and not (at and "└" in rows[at - 1]))
     if USES.match(text):
         text = USES.sub(_uses, text, count=1)
     text = "\n".join(re.sub(r"\b\d+(?::\d\d){1,2}\b", _lasted, each) if A_RUN.search(each) else each for each in text.split("\n"))

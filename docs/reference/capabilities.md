@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 285 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 286 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -138,6 +138,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `files.chart` | A chart of one column of a CSV file, drawn as text, with its highest, lowest and average value and when they were. | `path`\*, `column`, `kind` | read | no |
 | `files.checksum` | Show the SHA-256 checksum and size of a file | `path`\* | read | no |
 | `files.copy` | Copy a file or folder of the owner into another folder, or beside itself under another name. Nothing is overwritten. | `path`\*, `folder`, `name` | modify | model |
 | `files.duplicates` | Files that are there more than once, by their content, and the room that they take. | `path` | read | no |

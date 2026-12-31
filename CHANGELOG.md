@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Make a chart of the temperature in log.csv" draws the column of a table right in the terminal, each point at its time, with the highest, lowest and average value. Nothing is written to a file.
 - "What do I still need to buy for the weather station?" and "What did I do for the weather station?" are answered at once, and "It still needs a breadboard" right after a project goes onto its list of parts in one step.
 - Somebody who tells Sakura that they do not want to go on is taken at their word: a warm, plain answer, a question whether they are safe, a person to call, and the crisis line where one is known (Nepal: 1166).
 - On Discord, far more ways of saying that somebody cannot go on get the serious answer with a way to help, and never a joke. Whoever took too many pills is told to call for help at once.

@@ -738,6 +738,9 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _due)
     if PACKING.fullmatch(plain):
         return Everyday("records.list", {"kind": "packing"}, _packing)
+    if match := CHART.fullmatch(text):
+        column = (match["column"] or "").strip()
+        return Everyday("files.chart", {"path": match["path"].strip("'\""), **({"column": column} if column and column.lower() not in ("data", "values", "numbers", "table") else {}), **({"kind": "bars"} if "bar" in (match["kind"] or "").lower() else {})})
     if match := USED_IN.fullmatch(text):  # in its own writing: Tax and tax are two things
         return Everyday("repos.look", {"words": match["what"] or match["what2"]}, _used(match["what"] or match["what2"]))
     if TODOS.fullmatch(plain):
@@ -879,6 +882,7 @@ def _weight_goes(output: dict[str, Any]) -> str | None:
     return said + (f", and {against(kept['first'])} {named(kept['first'])}, the first one." if kept["first"] != kept["before"] else ".")
 
 
+CHART = re.compile(r"\W*(?:please )?(?:(?:can|could) you )?(?:(?:make|draw|show|give|create)(?: me)? (?:a |the )?(?P<kind>line |bar )?(?:chart|graph|plot|diagram|curve) (?:of|for|with|from) |(?:plot|chart|graph) )(?:the )?(?:(?P<column>[\w %°/-]{1,40}?) (?:in|from|of) (?:the )?)?(?P<path>'[^']+\.(?:csv|tsv)'|\"[^\"]+\.(?:csv|tsv)\"|[^\s'\"]+\.(?:csv|tsv))(?: please)?\W*", re.I)
 STILL_TO_BUY = Pattern(r"(?:what|which parts) (?:do i|do we) (?:still )?(?:need|have) (?:to (?:buy|get|order) )?for (?:the |my |our )(?P<what>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?|what (?:is|are) (?:still )?missing for (?:the |my |our )(?P<what2>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?")
 DID_FOR = Pattern(r"what (?:did i do|have i done|did we do)(?: so far)? (?:for|on|with) (?:the |my |our )(?P<what>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?(?: so far)?")
 
