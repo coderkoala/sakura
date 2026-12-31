@@ -285,6 +285,43 @@ def _goal_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, A
     return VerificationResult(good, "the goal is kept" if good else "what is stored differs")
 
 
+def _awaited(args: dict[str, Any]) -> dict[str, Any]:
+    until = parse_day(args["until"], city_today()).isoformat() if args.get("until") else None
+    if until and date.fromisoformat(until) < city_today():
+        raise CapabilityError("that day is over already")
+    return {"person": " ".join(args["who"].split()), "question": " ".join(args["what"].split()), "sent_at": city_today().isoformat(), "expected_by": until}
+
+
+def _await(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.waiting is None:
+        raise CapabilityError("the list of open answers is not available here")
+    wanted = _awaited(args)
+    if any((each["person"].casefold(), each["question"].casefold()) == (wanted["person"].casefold(), wanted["question"].casefold()) for each in ctx.waiting.list()):
+        raise CapabilityError("that is on the list already")
+    made = ctx.waiting.add(**wanted)
+    return {key: made[key] for key in ("id", "person", "question", "expected_by")}
+
+
+def _awaiting(ctx: CapabilityContext, what: str) -> dict[str, Any]:
+    return _one(ctx.waiting.list() if ctx.waiting is not None else [], what, lambda each: f"{each['person']}: {each['question']}", "open answers")
+
+
+def _await_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    kept = ctx.waiting.get(output["id"])
+    good = kept["state"] == "waiting" and all(kept[key] == value for key, value in output.items())
+    return VerificationResult(good, "it is on the list" if good else "what is stored differs")
+
+
+def _answered(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    done = ctx.waiting.answer(_awaiting(ctx, args["what"])["id"])
+    return {key: done[key] for key in ("id", "person", "question")}
+
+
+def _was_answered(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = ctx.waiting.get(output["id"])["state"] == "answered"
+    return VerificationResult(good, "it is off the list" if good else "it is still on the list")
+
+
 def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capability]) -> list[Capability]:
     def lasting(capability: Capability) -> Capability:
         return replace(capability, risk=frozenset({"modify", "irreversible"}))
@@ -317,4 +354,11 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
              {"title": ArgSpec("str", "the goal", required=True, max_length=200), "until": ArgSpec("str", "the day it should be reached", max_length=30), "horizon": ArgSpec("str", "how far it goes, else year", choices=HORIZONS)},
              lambda args, ctx: (lambda goal: {"mutates": True, "effect": f"begin the goal {goal['title']!r}" + (f", until {date.fromisoformat(goal['target_date']):%-d %B %Y}" if goal["target_date"] else f", for the {goal['horizon']}")})(_goal(args)),
              _add_goal, _goal_kept, lambda ctx, args, output: f"Goal #{output['id']}: {output['title']}", "sakura goals delete ID", ("goal", "i want to", "resolution", "this year")),
+        make("waiting.add", "Keep in mind that the owner waits for an answer: \"I am waiting for an answer from the landlord about the heating\". Nobody is written to.",
+             {"who": ArgSpec("str", "who has to answer", required=True, max_length=120, pattern=r".*\S.*"), "what": ArgSpec("str", "about what, in a few words", required=True, max_length=300, pattern=r".*\S.*"), "until": ArgSpec("str", "the day the answer should come, if they said one", max_length=30)},
+             lambda args, ctx: (lambda one: {"mutates": True, "effect": f"note that you wait for {one['person']}: {one['question']}" + (f", until {date.fromisoformat(one['expected_by']):%-d %B %Y}" if one["expected_by"] else "")})(_awaited(args)),
+             _await, _await_kept, lambda ctx, args, output: f"Noted, you wait for {output['person']}: {output['question']}", "?undo", ("waiting for", "wait for an answer", "has not answered", "has not replied")),
+        make("waiting.answered", "Take something off the list of open answers, because it came.", {"what": ArgSpec("str", "who answered, or words of what it was about", required=True, max_length=200, pattern=r".*\S.*")},
+             lambda args, ctx: (lambda one: {"mutates": True, "effect": f"take off the list of open answers: {one['person']}: {one['question']}"})(_awaiting(ctx, args["what"])),
+             _answered, _was_answered, lambda ctx, args, output: f"{output['person']} has answered: {output['question']}. It is off the list.", "?undo", ("answered", "replied", "got an answer", "got back to me")),
     ]

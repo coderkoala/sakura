@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 286 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 288 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -628,6 +628,8 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `waiting.add` | Keep in mind that the owner waits for an answer: "I am waiting for an answer from the landlord about the heating". Nobody is written to. | `who`\*, `what`\*, `until` | modify | model |
+| `waiting.answered` | Take something off the list of open answers, because it came. | `what`\* | modify | model |
 | `waiting.list` | List questions or requests sent to people that are still waiting for a reply. | `person`, `older_than_days` | read | no |
 
 ## watchers

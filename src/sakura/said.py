@@ -1514,6 +1514,14 @@ def text_to_paste(text: str) -> str:
     return ""
 
 
+def passport_meant(text: str) -> str:
+    """She sent people to the Department of Immigration, which gives no passports to citizens."""
+    if not re.search(r"\bpassports?\b", text, re.I) or not re.search(r"\b(?:renew\w*|new|apply|application|expir\w*|lost|need|how|documents?|papers?|fee|cost)\b", text, re.I):
+        return ""
+    return ("Sakura: if this is about a Nepali passport and how to get one: the Department of Passports gives it (nepalpassport.gov.np), never the Department of Immigration. The way: fill in the form online and choose an office and a day; print it with its barcode; "
+            "go there in person with it, the citizenship certificate and a copy, and the old passport and a copy. Fees, waiting times and the exact papers change, so name no number and send them to that site. Many countries want six months left on a passport. When it is about something else, forget this.")
+
+
 SOURCES = re.compile(r"\b(?:cite|citations?|bibliography|references? (?:for|on|about)|(?:which|what|any|good|name|find|give me|need|some|scientific) (?:\w+ ){0,2}(?:sources?|papers?|literature)\b(?! code)|who (?:first )?(?:wrote|published) (?:the|a) (?:paper|article|book|rfc))\b", re.I)
 
 

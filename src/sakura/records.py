@@ -634,7 +634,9 @@ class RecordStore:
         if known.id == "budget":
             every = None  # a budget is monthly by its nature; "monthly" from the user is not a separate recurrence
         if every and known.rule not in ("log", "period"):
-            raise RecordError(f"a {known.id} does not come back")
+            if not ONCE.fullmatch(every):  # "never" is what it does anyway: a loan was lost over that word
+                raise RecordError(f"this does not come back by itself ({known.id}): leave out every")
+            every = None
         first = parse_day(due, day) if due else step(day, known.first_after) if known.first_after else None
         if first is None and known.needs_date:
             raise RecordError(f"a {known.id} needs a date: --due YYYY-MM-DD")
@@ -724,7 +726,9 @@ class RecordStore:
         if kind.id == "budget":
             every = None
         if every and kind.rule not in ("log", "period"):
-            raise RecordError(f"a {kind.id} does not come back")
+            if not ONCE.fullmatch(every):
+                raise RecordError(f"this does not come back by itself ({kind.id}): leave out every")
+            every = None
         if kind.id == "medicine" and "stock" in (fields or {}):
             # What was taken before came out of the old pack. `left` is the stock less everything ever taken, so it goes on top.
             values["stock"] += round(sum(each["value"] if each["value"] is not None else values.get("dose", 1) for each in self.log_of(item["id"])), 3)

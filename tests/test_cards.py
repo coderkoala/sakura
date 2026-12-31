@@ -71,6 +71,8 @@ ASKED = {
     "money.correct": {"what": "tea", "amount": "120"},
     "money.forget": {"what": "tea"},
     "money.import": {"path": "~/Downloads/bank.csv", "currency": "NPR"},
+    "waiting.add": {"who": "the landlord", "what": "the heating"},
+    "waiting.answered": {"what": "landlord"},
     "wellbeing.add": {"mood": 3, "sleep_hours": "6.5"},
     "money.spent": {"amount": "350", "what": "taxi"},
     "nepal.abroad": {"city": "Lisbon"},
@@ -213,6 +215,7 @@ class CardTests(LibraryCase):
         app.contacts.add("Asha Rai", emails=["old@example.com"])
         app.drafts.add(body="Hello", to=["asha@example.com"], subject="Hello")
         app.memory.add("user", "the key is under the mat")
+        app.waiting.add("the landlord", "the rent", sent_at="2026-12-01")
         self.uid = app.calendar.add_event("Dentist", f"{DAY}T10:00:00", f"{DAY}T11:00:00")["uid"]
 
         for tool, args in (("reminder.set", {"message": "call Hari", "when": "in 2 hours"}), ("time.later", {"what": "lock", "when": "in 2 hours"}), ("money.spent", {"amount": "90", "what": "tea"}), ("todo.board_add", {"what": "milk", "name": "Shopping"})):

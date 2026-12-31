@@ -396,6 +396,7 @@ def waiting_capabilities() -> list[Capability]:
             timeout_s=10.0,
             examples=(
                 ("what am I waiting on", {}),
+                ("what am I waiting for", {}),
                 ("what replies am I waiting for", {}),
                 ("who owes me an answer", {}),
                 ("what is still unanswered", {}),
