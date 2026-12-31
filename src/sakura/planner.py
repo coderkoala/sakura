@@ -50,6 +50,7 @@ from .kitchen import guests
 from .feeds import FEEDS, feed_for, is_on, weather_elsewhere
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
+from .nepal import free_day_meant
 from .models import ModelRegistry, ModelResolutionError
 from .piped import Piped, pasted
 from .plans import PLAN_ID
@@ -748,6 +749,7 @@ class Planner:
             tests_meant(text) if allows("repos.test") else "",
             led_meant(text, before),
             the_day_meant(text, today),
+            free_day_meant(text, today) if local_timezone_name() == "Asia/Kathmandu" else "",
             papers,
             pronoun_unsaid(text, before),
         )))

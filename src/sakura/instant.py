@@ -17,6 +17,8 @@ from .later import Pattern
 from . import bench
 from . import asked as counting, sites
 from .contacts import city_today
+from .nepal import long_weekends
+from .system import local_timezone_name
 from .everyday import Everyday, closest, meant
 from .said import foreign_money
 from .books import _stem
@@ -558,7 +560,7 @@ def answer_now(app: Any, text: str) -> InstantAnswer | None:
 def _counted(text: str, started: float) -> InstantAnswer | None:
     """What is only counted, such as "5 feet 8 inches in centimetres". No tool is needed for it."""
     today = city_today()
-    said = counting.settled(text) or bench.reckoned(text) or counting.reckoned(text, today) or counting.sunset(text, today) or counting.midnight(text, datetime.now().astimezone())
+    said = counting.settled(text) or bench.reckoned(text) or counting.reckoned(text, today) or counting.sunset(text, today) or counting.midnight(text, datetime.now().astimezone()) or (long_weekends(text, today) if local_timezone_name() in ("Asia/Kathmandu", "Asia/Katmandu") else None)
     if not said:
         return None
     return InstantAnswer(COUNTED, {}, said, said.splitlines(), ExecutionResult("", COUNTED, "succeeded", "user", "deterministic", output={"answer": said}), text, int((time.monotonic() - started) * 1000))

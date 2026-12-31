@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "When are my long weekends in 2027?" names the free days in a row by the calendar of Nepal, and where one day of leave makes four or five of them. "With only Saturdays off" counts the other way.
+- Sakura looks into that calendar before she speaks of a holiday. She had called 1 January one, and planned the traffic by it.
 - An answer no longer begins with the files that did not help. "Quiz me on them" asks one card, waits, and then asks the next; it asked all of them at once. The second question really is the next card, and the results are kept at the end.
 - Distress is recognised in a few more English sentences, and in French, Spanish and German.
 - "I am waiting for an answer from the landlord about the heating" goes onto the list of open answers after your yes, and "the landlord has answered" takes it off. Before, only the command line could write that list.

@@ -427,6 +427,9 @@ def _norm(value: Any) -> str:
     return " ".join(str(value or "").casefold().split())
 
 
+BS_LISTED_UNTIL = max(each.date for each in FESTIVALS)
+
+
 def _exact_match(festival: Festival, query: str) -> bool:
     keys = {_norm(festival.id.replace("_", " ")), _norm(festival.name)}
     keys.update(_norm(alias) for alias in festival.aliases)
@@ -498,6 +501,80 @@ def public_holiday(day: date) -> str:
 
 def next_public_holiday(after: date, comes: Any = lambda day: True) -> Festival | None:
     return next((each for each in FESTIVALS if each.date >= after and public_holiday(each.date) == each.name and comes(each.date)), None)
+
+
+LONG_WEEKENDS = re.compile(r"\W*(?:(?:when|what|which|where) (?:are|is|do i have|will i have)|show(?: me)?|list|how many|are there(?: any)?|do i have(?: any)?|give me|which|what)? ?(?:the |my |our |all )*(?:next )?(?:long|bridge) (?:weekends?|days)(?: (?:are there|do i have|are coming|come|left))?"
+                           r"(?: (?:in |of )?(?P<when>this year|next year|the new year|20\d\d))?(?P<one>,? (?:if|when|with|and) (?:i |we )?(?:only |just |have |get |am |are |is |off |free )*(?:on )?(?:the )?saturdays?(?: (?:only|off|free|is|are))*)?\W*", re.I)
+
+
+def _is_off(each: Festival) -> bool:
+    """Of the dates that are only expected, those that were days off in the last official list. The others are celebrated, and people work."""
+    return not each.provisional or any(other.id == each.id and not other.provisional for other in FESTIVALS)
+
+
+def long_weekends(text: str, today: date) -> str | None:
+    """ "When are my long weekends in 2027?": the free days in a row, and where one day of leave joins two of them."""
+    match = LONG_WEEKENDS.fullmatch(text.replace("’", "'"))
+    if match is None:
+        return None
+    named = (match["when"] or "").lower()
+    late = today.month == 12 and not named  # in December nobody asks about the last days of it
+    year = int(named) if named.isdigit() else today.year + (late or named in ("next year", "the new year"))
+    listed = {each.date: each for each in FESTIVALS if each.scope == "all" and _is_off(each)}
+    big = [each for each in listed.values() if each.date.year == year and each.id in ("fulpati", "dashain")]
+    if len(big) == 2:  # from Fulpati to the tika nobody works, also on a day between them that the list leaves out
+        first_of_it = min(each.date for each in big)
+        for ahead in range((max(each.date for each in big) - first_of_it).days):
+            listed.setdefault(first_of_it + timedelta(days=ahead), next(each for each in big if each.id == "dashain"))
+    if not any(each.year == year for each in listed) or year > max(BS_LISTED_UNTIL.year - 1, today.year):
+        return f"The holidays of {year} are not in my calendar yet."
+    rest = {5} if match["one"] else {5, 6}
+    days = [date(year, 1, 1) + timedelta(days=each) for each in range(366) if (date(year, 1, 1) + timedelta(days=each)).year == year]
+    free = {each for each in days if each.weekday() in rest or each in listed}
+
+    def run(day: date, some: set[date]) -> tuple[date, date]:
+        first = last = day
+        while first - timedelta(days=1) in some:
+            first -= timedelta(days=1)
+        while last + timedelta(days=1) in some:
+            last += timedelta(days=1)
+        return first, last
+
+    def named_days(first: date, last: date) -> str:
+        some = [listed[each] for each in days if first <= each <= last and each in listed]
+        return ", ".join(dict.fromkeys(re.sub(r" [(/].*", "", each.name) + ("*" if each.provisional else "") for each in some))
+
+    def span(first: date, last: date) -> str:
+        return f"{first:%a %-d %b} to {last:%a %-d %b}, {(last - first).days + 1} days"
+
+    least = 2 if match["one"] else 3
+    runs = sorted({run(each, free) for each in free & set(listed) if each >= today})
+    found = [(first, f"- {span(first, last)}: {named_days(first, last)}") for first, last in runs if (last - first).days + 1 >= least]
+    bridges = []
+    for day in days:
+        if day not in free and day > today and (first_last := run(day, free | {day}))[0] < day < first_last[1] and (first_last[1] - first_last[0]).days >= 3 and named_days(*first_last):
+            bridges.append(f"- {day:%a %-d %b}: {span(*first_last)}, with {named_days(*first_last)}")
+    lines = [f"Long weekends in {year}, with {'Saturday' if match['one'] else 'Saturday and Sunday'} off:", *(line for _first, line in found)] if found else [f"No long weekend by itself in {year}."]
+    lines += ["One day of leave makes more of these:", *bridges[:10]] if bridges else []
+    lines += ["* expected, the official list is not out yet"] if "*" in "".join(lines) else []
+    return "\n".join([*lines, *([] if match["one"] else ["Is only Saturday off for you? Ask: long weekends with only Saturdays off"])])
+
+
+_FREE = re.compile(r"\b(?:holiday|traffic|open|closed?|office|bank|shops?|school|leave|drive|get to|bus|take off|day off|busy|crowd\w*|be (?:in|at))\b", re.I)
+
+
+def free_day_meant(text: str, today: date) -> str:
+    """She called 1 January a public holiday in Nepal and planned the traffic by it."""
+    if not _FREE.search(text) or not (found := re.search(rf"\b(today|tonight|tomorrow|{'|'.join(BS_WEEKDAYS_EN)})\b", text, re.I)):
+        return ""
+    said = found[1].lower()
+    ahead = 0 if said in ("today", "tonight") else 1 if said == "tomorrow" else ((BS_WEEKDAYS_EN.index(said.capitalize()) - 1) % 7 - today.weekday() - 1) % 7 + 1
+    day = today + timedelta(days=ahead)
+    if day > BS_LISTED_UNTIL:
+        return ""
+    listed = [each for each in FESTIVALS if each.date == day and _is_off(each)]
+    what = "; ".join(f"{each.name} ({'for ' + each.scope if each.scope != 'all' else 'for everybody'}{', expected' if each.provisional else ''})" for each in listed)
+    return f"Sakura: from the calendar of Nepal, {day:%A %-d %B %Y}: " + (f"a holiday, {what}." if listed else "no public holiday" + (", and the weekly day off." if day.weekday() == 5 else ", so call it none.")) + " Use this only when it matters for the answer. The hours of a bank, an office or a shop are not in it: name none as certain and make up no rule, but say that they should ring or look."
 
 
 def find_next_event(query: str, today: date) -> Festival:
