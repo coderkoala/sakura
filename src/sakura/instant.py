@@ -530,10 +530,27 @@ def _introduced(app: Any, text: str, started: float) -> InstantAnswer | None:
     return InstantAnswer("reference.search", result.args, f"From Wikipedia: {answer}", [f"From Wikipedia: {answer}"], result, text, int((time.monotonic() - started) * 1000))
 
 
+CHANGES = Pattern(r"(?i)\W*(?:(?:please|can you|could you) )*(?:note|write|remember|remind|add|put|send|tell|say|call|name|make|create|set|spent|i\b)")
+SHORTHAND = {"tmrw": "tomorrow", "tmr": "tomorrow", "tmrrw": "tomorrow", "tomorow": "tomorrow", "tommorow": "tomorrow", "tommorrow": "tomorrow", "yday": "yesterday", "yest": "yesterday", "wknd": "weekend", "wat": "what", "wht": "what", "wats": "what's",
+             "whats": "what's", "hows": "how's", "whens": "when's", "wheres": "where's", "mcuh": "much", "muhc": "much", "hw": "how", "waht": "what", "teh": "the", "u": "you", "ur": "your", "pls": "please", "plz": "please", "shoping": "shopping", "calender": "calendar",
+             "remiders": "reminders", "reminers": "reminders", "wether": "weather", "wheather": "weather", "temprature": "temperature", "birthdy": "birthday", "bday": "birthday", "mon": "monday", "tue": "tuesday", "tues": "tuesday", "wed": "wednesday",
+             "thu": "thursday", "thur": "thursday", "thurs": "thursday", "fri": "friday"}  # "sat" and "sun" are words of their own
+_SHORT = Pattern(r"(?i)(?<![\w'./@-])(?:" + "|".join(sorted(SHORTHAND, key=len, reverse=True)) + r")(?![\w'/@-]|\.\w)")
+
+
+def longhand(text: str) -> str:
+    """ "whats on tmrw" as "what's on tomorrow", for a question that is typed in a hurry. Never for what is to be written down: those are the user's own words."""
+    text = re.sub(r"(?i)\bhow (?:much|mcuh|muhc) is (?=\d[\d.,]* ?(?:%|percent) of \d)", "what is ", text)
+    return _SHORT.sub(lambda each: SHORTHAND[each[0].lower()], text) if len(text) <= 80 and not re.search(r"[\"“”:`]", text) else text
+
+
 def answer_now(app: Any, text: str) -> InstantAnswer | None:
     """Match, run through the executor, and format a short answer. None means: let the model have the question."""
     started = time.monotonic()
-    return _matched(app, text, started) or _counted(text, started) or _introduced(app, text, started)
+    found = _matched(app, text, started) or _counted(text, started) or _introduced(app, text, started)
+    if found is None and (meant := longhand(text)) != text and not CHANGES.match(meant):
+        found = _matched(app, meant, started) or _counted(meant, started)
+    return found
 
 
 def _counted(text: str, started: float) -> InstantAnswer | None:

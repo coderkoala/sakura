@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Questions typed in a hurry, such as "whats on tmrw" or "how mcuh is 15% of 2400", are answered at once instead of after some seconds.
 - "Where is tax used in this project?" and "Which TODOs are in this project?" are answered at once from a search through the code. "Commit that" leaves new logs and temporary files out unless you name them.
 - Long PDF, Word, OpenDocument and EPUB files are read with their chapters, as Markdown files were before: "Which chapters are in my notes?", "Sum up chapter 3".
 - "Why is my computer slow?" names the programs that work most. The check-up looks twice before it calls a processor hot, and counts a service that failed 200 times as one. The end of a warranty is worked out by the program.

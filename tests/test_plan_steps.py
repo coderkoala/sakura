@@ -16,6 +16,7 @@ from sakura.plans import _split, format_step, parse_step
 from sakura.history import about_lines
 from sakura.everyday import meant
 from sakura.hotkey import ALREADY
+from sakura.instant import answer_now, longhand
 from sakura.said import done_meant, filament_meant, finished_meant, number_unsaid, offered_before, person_meant, slow_meant, span_meant, workout_meant, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
 from sakura.workshop import amount
@@ -216,6 +217,13 @@ class PlanStepTests(unittest.TestCase):
         self.assertEqual(meant("Which TODOs are in this project?", date.today()).args, {"words": "TODO, FIXME, XXX"})
         for text in ("Where is Asha?", "Where is the bus?", "Where is my passport in this house?", "Where is tax used?"):
             self.assertFalse((it := meant(text, date.today())) and it.capability == "repos.look", text)
+
+    def test_what_is_typed_in_a_hurry_is_answered_at_once(self):
+        for text, asks in (("whats on tmrw", "planned"), ("how mcuh is 15% of 2400", "360"), ("am i free fri", "free"), ("how much did I spend yday", "written down for yesterday")):
+            self.assertIn(asks, str(answer_now(self.app, text)).lower(), text)
+        for text in ("remind me tmrw at 9 to call mina", "add mlik to the shoping list", "tell mina that u come tmrw", "spent 450 lunch"):
+            self.assertIsNone(answer_now(self.app, text), text)
+        self.assertEqual([longhand(each) for each in ("wat's in ur bag", "note: call u", "u.txt", "the sun sat")], ["wat's in your bag", "note: call u", "u.txt", "the sun sat"])
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

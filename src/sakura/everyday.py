@@ -285,7 +285,7 @@ def _changed(when: str, today: date) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
-SPENDING = Pattern(r"(?:how much (?:money )?(?:have i spent|did i spend)|what (?:have i spent|did i spend))(?: (?P<when>today|this week|this month))|what (?:is|are) my (?:spending|expenses)(?: for)? (?P<when2>today|this week|this month)")
+SPENDING = Pattern(r"(?:how much (?:money )?(?:have i spent|did i spend)|what (?:have i spent|did i spend))(?: (?P<when>today|yesterday|this week|this month))|what (?:is|are) my (?:spending|expenses)(?: for)? (?P<when2>today|yesterday|this week|this month)")
 ALARM = Pattern(r"(?:when|what time) (?:is|does) (?:my|the)(?: next)? alarm(?: (?:set(?: for)?|go off|ring|on))?|what time is (?:my|the)(?: next)? alarm(?: set)?(?: for| at)?|how long (?:is it )?(?:until|till|before) (?:my|the)(?: next)? alarm(?: (?:goes off|rings))?|(?:do i have|is there) (?:an|any|my) alarms?(?: (?:set|on))?(?: (?:for )?tomorrow)?|(?:is|are) (?:my|the|any) alarms? (?:set|on)(?: (?:for )?tomorrow)?")
 FESTIVAL = Pattern(r"(?:when|what) is the next (?:public )?(?:holiday|festival)|what (?:holiday|festival) is next")
 BS = Pattern(r"what is (?:the|today's) (?:date (?:today )?in nepali|nepali date(?: today)?|date in (?:bikram sambat|bs))|what (?:nepali )?(?:date|day) is (?:it|today) in (?:nepali|bikram sambat|bs)|what is today in (?:nepali|bikram sambat|bs)")
@@ -366,7 +366,7 @@ def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
             return None  # there is more to say than one sum
         row = next((each for each in output["currencies"] if each["currency"] == "NPR"), None)
         if row is None or not row["count"]:
-            return f"No spending is written down {'for ' if when == 'today' else ''}{when}."
+            return f"No spending is written down {'for ' if when in ('today', 'yesterday') else ''}{when}."
         said = f"{figure(row['total'])} rupees {when}"
         named = [each["note"] for each in output["recent"] if each["note"]]
         if len(named) == 2 and named[0].lower() == named[1].lower():
@@ -717,6 +717,8 @@ def meant(text: str, today: date) -> Everyday | None:
         when = match["when"] or match["when2"] or "today"
         if when == "this month":
             return Everyday("money.month", {"month": "this"})
+        if when == "yesterday":
+            return Everyday("spending.summary", {"days": 1, "on": (today - timedelta(days=1)).isoformat()}, _spent("yesterday"))
         return Everyday("spending.summary", {"days": 1 if when == "today" else 7}, _spent("today" if when == "today" else "in the last seven days"))
     if match := ALARM.fullmatch(plain):
         return Everyday("reminder.list", {}, _alarm)
