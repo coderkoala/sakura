@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Nepali, typed in either script: "kati bajyo?", "aaja kun gate ho?" and "आज कति खर्च भयो?" are answered at once and in the same script, the date by the Nepali calendar. Longer answers use short, everyday words, and a recipe or an explanation comes in English after one Nepali sentence, because half of its Nepali was made up.
 - "Check photos.log, why did it stop at noon?" goes through the whole file at once: each error with how often it came, and the lines before the first one, where the cause often stands. The same error is no longer listed again and again.
 - Questions for the offline library find the sentence with the number or the date, as on Discord: "How deep is the ocean?" brought personality traits, and "What do pandas eat?" an illness of that name.
 - "When are my long weekends in 2027?" names the free days in a row by the calendar of Nepal, and where one day of leave makes four or five of them. "With only Saturdays off" counts the other way.

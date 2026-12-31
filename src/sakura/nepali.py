@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from .nepal import NepalError, ad_to_bs, bs_month, bs_to_ad
+from .nepal import NepalError, ad_to_bs, bs_month, bs_to_ad, format_bs, to_devanagari, weekday_name
 from .proc import run_process
 
 BACK = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -169,3 +169,62 @@ def speak(text: str, run: Any = run_process) -> str:
     if done.returncode != 0:
         raise ValueError((done.stderr or done.error or "nothing was said").strip()[:200])
     return language
+
+
+# Questions that somebody asks in Nepali every day, in both scripts. The answer comes in the script of the question.
+_NOW = re.compile(r"\W*(?:(?:ahile|aile|aba|अहिले|अब) )?(?:kati|kato|कति) (?:bajyo|bajyo hola|baje(?:ko)?|बज्यो|बजे(?:को)?)(?: (?:ho|chha|cha|hola|हो|छ|होला))?(?: (?:ahile|aile|अहिले))?\W*", re.I)
+_GATE = re.compile(r"\W*(?:(?:aaja|aja|आज) )?(?:(?:ko|को) )?(?:kun|kati|कुन|कति) (?:gate|gatey|गते|miti|मिति)(?: (?:ho|हो|bhayo|भयो))?(?: (?:aaja|aja|आज))?\W*|\W*(?:aaja|aja|आज) (?:(?:ko|को) )?(?:miti|मिति|ke bar|k bar|kun bar|के बार|कुन बार|kun din|कुन दिन)(?: (?:ke|k|kati|के|कति))?(?: (?:ho|हो))?\W*", re.I)
+_SPENT = re.compile(r"\W*(?:(?:maile|mero|मैले|मेरो) )?(?P<when>aaja|aja|आज|hijo|हिजो)(?: (?:maile|mero|मैले|मेरो))? (?:jamma |जम्मा )?(?:kati|कति) (?:(?:paisa|rupaiya|पैसा|रुपैयाँ) )?(?:kharcha|kharchha|खर्च) (?:bhayo|gare(?:n|m)?|garey|भयो|गरें|गरेँ|गरे)\W*", re.I)
+_ENGLISH_MONTHS = ("जनवरी", "फेब्रुअरी", "मार्च", "अप्रिल", "मे", "जुन", "जुलाई", "अगस्ट", "सेप्टेम्बर", "अक्टोबर", "नोभेम्बर", "डिसेम्बर")
+_BAR = ("Aaitabar", "Sombar", "Mangalbar", "Budhabar", "Bihibar", "Sukrabar", "Sanibar")
+LATIN = frozenset("chha chhaina chaina cha ho hoina ke k kasari kina kaha kahile kati kun malai mero timi timro tapai hami maile garnu gara garna gare garchu garchhu gardai bhayo bhayeko lai bata sanga pani matra ajha aja aaja bholi hijo parsi bihana beluka banauna sikau "
+                  "deu dinus bhana bhanchu parcha parchha parne laagyo lagyo lageko huncha hunchha thiyo ra tara yo tyo khana paisa kaam".split())
+
+
+def _nepali_script(text: str) -> bool:
+    return bool(re.search("[\u0904-\u0939]", text))
+
+
+def now_said(text: str, now: Any) -> str | None:
+    """ "Kati bajyo?" and "aaja kun gate ho?": the day of the Nepali calendar is meant, and the other one stands behind it."""
+    if _NOW.fullmatch(text):
+        clock = f"{now.hour % 12 or 12}:{now:%M}"
+        part = 0 if 4 <= now.hour < 11 else 1 if 11 <= now.hour < 16 else 2 if 16 <= now.hour < 20 else 3
+        return f"{('बिहान', 'दिउँसो', 'साँझ', 'राति')[part]} {to_devanagari(clock)} बज्यो।" if _nepali_script(text) else f"{('Bihana', 'Diuso', 'Sanjha', 'Rati')[part]} {clock} bajyo."
+    if not _GATE.fullmatch(text):
+        return None
+    day = now.date()
+    try:
+        if _nepali_script(text):
+            return f"आज {format_bs(day, 'ne')}, {weekday_name(day, 'ne')} ({to_devanagari(str(day.day))} {_ENGLISH_MONTHS[day.month - 1]} {to_devanagari(str(day.year))})।"
+        return f"Aaja {format_bs(day)}, {_BAR[(day.weekday() + 1) % 7]} ({day.day} {day:%B %Y})."
+    except NepalError:
+        return None
+
+
+def spent_asked(text: str) -> tuple[int, bool] | None:
+    """How many days back, and whether it was asked in Devanagari."""
+    match = _SPENT.fullmatch(text)
+    return None if match is None else (int(match["when"].lower() in ("hijo", "हिजो")), _nepali_script(text))
+
+
+_EXPLAIN = re.compile(r"\b(?:sikau\w*|sikaa?ideu|kasari|kasto garera|kina|bujhau\w*|bujhaideu|recipe|tarika|bhaneko ke|farak)\b|सिका|कसरी|किन |बुझा|तरिका|भनेको के|फरक", re.I)
+IN_ENGLISH = ("Sakura: they ask in Nepali how something is done or why. Your Nepali is not good enough for that: the last recipe was full of words that do not exist, and had a dog in it. "
+              "So write ONE short Nepali sentence first, in the script they used, that says that the steps come in English. Then everything else in plain ENGLISH, and nothing more in Nepali.")
+
+
+def nepali_meant(text: str) -> str:
+    """How to answer somebody who writes Nepali. In Latin letters, and in anything long, a small model makes up half of its words."""
+    if re.search(r"\b(?:translate|mean|means|english|the|is|are|what|how)\b", text, re.I):
+        return ""
+    if _nepali_script(text):
+        if _EXPLAIN.search(text):
+            return IN_ENGLISH
+        return "Sakura: they write Nepali. Answer in one to four short sentences of simple, everyday Nepali in Devanagari. Take the English word where you are not sure of a Nepali one, and make up none." if len(re.findall("[\u0904-\u0939]", text)) > 6 else ""
+    words = re.findall(r"[a-z]+", text.lower())
+    if len(LATIN.intersection(words)) < 2 or sum(each in LATIN for each in words) < len(words) * 0.3:
+        return ""
+    if _EXPLAIN.search(text):
+        return IN_ENGLISH
+    tired = " They tell how they feel: one or two kind sentences, no list, no tool, and nothing about today's entries." if re.search(r"\b(?:thak\w*|dukh\w*|birami|dikka)\b", text, re.I) else ""
+    return "Sakura: they write Nepali with Latin letters. Answer the same way, in one to three short sentences of everyday words. Take the English word where you are not sure of a Nepali one, and make up none." + tired

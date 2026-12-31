@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .later import Pattern
-from . import nepal, sites
+from . import nepal, nepali, sites
 from .said import WEEK, figure
 
 DAYS = r"today|tonight|this (?:morning|afternoon|evening)|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:on |at )?(?:the|this) weekend|(?:for |in )?(?:this|next|the) week"
@@ -398,6 +398,20 @@ def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
+def _spent_in_nepali(back: int, script: bool) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        if output["not_counted_yet_in_capture_inbox"] or any(each["currency"] != "NPR" and each["count"] for each in output["currencies"]):
+            return None
+        row = next((each for each in output["currencies"] if each["currency"] == "NPR" and each["count"]), None)
+        when = ("हिजो" if back else "आज") if script else ("Hijo" if back else "Aaja")
+        if row is None:
+            return f"{when} कुनै खर्च लेखिएको छैन।" if script else f"{when} kunai kharcha lekhiyeko chhaina."
+        named = [each["note"] for each in output["recent"] if each["note"]]
+        what = f": {', '.join(named)}" if len(named) == row["count"] <= 4 else ""
+        return f"{when} {nepal.to_devanagari(figure(row['total']))} रुपैयाँ खर्च भयो{what or '।'}" if script else f"{when} {figure(row['total'])} rupaiya kharcha bhayo{what or '.'}"
+    return say
+
+
 def _apart(where: str) -> Callable[[dict[str, Any]], str | None]:
     def say(output: dict[str, Any]) -> str | None:
         there = datetime.fromisoformat(output["local_time"])
@@ -665,6 +679,9 @@ def meant(text: str, today: date) -> Everyday | None:
 
     if (found := _sum(text)) is not None:
         return found
+
+    if (back := nepali.spent_asked(text)) is not None:
+        return Everyday("spending.summary", {"days": 1, **({"on": (today - timedelta(days=1)).isoformat()} if back[0] else {})}, _spent_in_nepali(*back))
 
     if (site := sites.asked(text)) is not None:
         return Everyday("programs.site", site)
