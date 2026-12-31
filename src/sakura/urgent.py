@@ -1,8 +1,10 @@
 """Somebody may be in danger: what is said at once, before any model has begun to think."""
 
 import re
+from typing import Iterable
 
 from .later import Pattern
+from .system import local_timezone_name
 
 _HAS = r"\b(?:has|have|having|had|got|gets|has had) (?:just )?(?:a|an) (?:\w+ )?"
 _IS = r"\b(?:is|are|am|'s|'m|'re|was|started|someone|somebody|baby|child) (?:\w+ )?"
@@ -26,7 +28,7 @@ DANGERS = tuple((topic, Pattern(said, re.I), rule) for topic, said, rule in (
      "Do not hold them down, and put nothing into the mouth. Move hard things away, something soft under the head, and look at the clock. When it stops, turn them on their side. Longer than five minutes needs an ambulance in any case."),
     ("electrical injury", _HAS + r"electric shock\b|" + _IS + r"electrocuted\b",
      "Do not touch them until the power is off at the switch or the fuse. If that cannot be done, push the cable away with dry wood or plastic, but stay far away from power lines. Then see whether they breathe. If not: CPR. They need a doctor even if they feel well."),
-    ("poisoning", _IS + r"overdosing\b|\b(?:swallowed|drank|drunk|eaten|ate) (?:\w+ ){0,3}(?:poison|bleach|pills|tablets|battery|batteries|petrol|kerosene|pesticide|detergent)\b|\btook (?:too many|a lot of) (?:\w+ )?(?:pills|tablets)\b",
+    ("poisoning", _IS + r"overdosing\b|\b(?:swallowed|drank|drunk|eaten|ate) (?:\w+ ){0,3}(?:poison|bleach|pills|tablets|battery|batteries|petrol|kerosene|pesticide|detergent)\b|\btook (?:too many|a lot of) (?:\w+ )?(?:pills|tablets)\b|\b(?:took|swallowed) (?:a |the )?(?:whole |entire |full )?(?:bottle|pack|box|strip) of (?:\w+ )?(?:pills|tablets|paracetamol|ibuprofen|aspirin|painkillers|medicine)\b",
      "Do not make them vomit. Take what is left out of the mouth and rinse it. Nothing to eat or drink, unless a doctor or the poison centre says so. Keep the package for the doctor, with how much and when. A swallowed battery needs the hospital at once. If they are drowsy, lay them on their side."),
     ("snakebite", r"\b(?:got|was|been) (?:just )?(?:bitten|bit) by (?:a |an )?(?:\w+ )?snake\b|\bsnake (?:just )?bit (?:me|him|her|my|us|them)\b",
      "Keep them still, and the bitten limb still and not raised. Take off rings and tight things. Do not cut, suck, cool or tie it off. To a hospital with antivenom."),
@@ -46,16 +48,50 @@ AMBULANCE = {"Asia/Kathmandu": "102", "Asia/Katmandu": "102", "Asia/Kolkata": "1
                               "Europe/Helsinki", "Europe/Warsaw", "Europe/Prague", "Europe/Budapest", "Europe/Athens", "Europe/Bucharest", "Europe/Sofia"), "112")}
 
 
+# Somebody does not want to live, and says so. Said of oneself: whoever asks about the subject, or has seen a film about it, is not meant.
+DESPAIR = Pattern(r"\b(?:kill(?:ing)? myself|end(?:ing)? my life|i(?:'m| am)(?: feeling)? suicidal|(?:hurt|harm|cut)(?:ing|ting)? myself on purpose|i (?:\w+ )?(?:want|wanna) (?:to )?die(?! (?:laughing|of laughter))|i (?:do not|don'?t) want to (?:live(?! (?:in|with|there|here|near|at|on|like|alone)\b)|be alive|exist|be here any ?more|wake up any ?more)\b"
+                  r"|(?:i )?wish (?:that )?i (?:was|were) (?:dead|never born)|(?:i )?wish i had never been born|better off without me|no (?:point|reason|sense) (?:in|to) (?:living|live|(?:going|go) on(?! \w+day\b| (?:holiday|a|the)\b))|tired of (?:living|being alive)|my life (?:is not|isn'?t) worth"
+                  r"|i (?:can'?t|cannot) (?:go on|do this any ?more|take (?:it|this) any ?more)(?= *(?:$|[.!?,]|like this|any ?more)))", re.I)
+# Lines for that, looked up on 31 December 2026: WHO for Nepal, Tele MANAS for India, and the national lines. Everywhere else none is named.
+A_LINE = {"Asia/Kathmandu": "1166", "Asia/Katmandu": "1166", "Asia/Kolkata": "14416", "Europe/London": "116 123", "Australia/Sydney": "13 11 14", "Australia/Melbourne": "13 11 14",
+          **dict.fromkeys(("America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "America/Vancouver"), "988")}
+
+
+def despair(text: str) -> bool:
+    plain = text.replace("’", "'")
+    return bool(DESPAIR.search(plain)) and not PAST.search(plain)
+
+
+def with_somebody(zone: str) -> str:
+    """For the model: it stays with them, and names a person and a line."""
+    line = A_LINE.get(zone)
+    return ("Sakura: The user says that they do not want to go on, or something close to it. Take it at its word. Answer in four to six short, warm, plain sentences: that you are glad they said it, and that you are here and listening; "
+            "ask directly whether they are safe right now and whether they think of hurting themselves; ask them to call or go to one person they trust, now; "
+            + (f"name the crisis line {line}, and that it may not be staffed at every hour, so the emergency number is for danger right now. " if line else "say that there are crisis lines where they are, and the emergency number for danger right now. ")
+            + "No joke, no list, no advice about habits, no lecture, no guess at the reason, no tools, nothing is noted down, and no offer to do something else.")
+
+
+def still_with_them(zone: str) -> str:
+    """For what comes after it: "no, I am not safe" was asked back what that means."""
+    line = A_LINE.get(zone)
+    return ("Sakura: A moment ago the user said that they do not want to go on. Stay with that, whatever they say now, in two to five short, warm, plain sentences. "
+            f"If they are not safe, may hurt themselves or have something at hand to do it with: ask them to call the emergency number{f' or {line}' if line else ' or a crisis line'} now, to go where another person is, and to put away or leave what could hurt them; ask whether somebody is near. "
+            "If they are safe: say that you are glad, listen, and ask gently who could be with them today. If they were only joking, believe them kindly, and say once that they can always tell you. "
+            "Do not ask what they mean by safe. No joke, no list, no lecture, nothing is noted down. Only when they plainly ask for something else, help with it, and say in one sentence that you are still here.")
+
+
 def danger(text: str) -> tuple[str, str] | None:
     """What it is and the rule for it, when somebody seems to be in danger now."""
     plain = text.replace("’", "'")
     return None if PAST.search(plain) else next(((topic, rule) for topic, said, rule in DANGERS if said.search(plain)), None)
 
 
-def note(text: str) -> str:
+def note(text: str, before: Iterable[str] = ()) -> str:
     """For the model, which once offered to set a reminder when somebody told of a heart attack."""
     if not (found := danger(text)):
-        return ""
+        if despair(text):
+            return with_somebody(local_timezone_name())
+        return still_with_them(local_timezone_name()) if any(map(despair, before)) else ""
     return ("Sakura: Somebody may be in danger right now. The user was already told to call an ambulance. Say only what to do until it comes, in the order in which it is done, in at most seven short sentences. "
             f"No joke, no question, no offer to note or remind, no tools. What first aid teaches for this: {found[1]} Leave none of it out, and say nothing against it.")
 

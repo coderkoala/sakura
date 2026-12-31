@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Somebody who tells Sakura that they do not want to go on is taken at their word: a warm, plain answer, a question whether they are safe, a person to call, and the crisis line where one is known (Nepal: 1166).
 - On Discord, far more ways of saying that somebody cannot go on get the serious answer with a way to help, and never a joke. Whoever took too many pills is told to call for help at once.
 - By voice, "my head hurt since noon", "I slept five hours bad night" and "how much water did I drink to day" are understood as they were meant. When a record is changed, Sakura names what changed.
 - "What did I do today?" no longer lists what was only planned: a task for tomorrow stands at the end as "New task". When a recipe is saved without a number of people, Sakura asks for it, and can then work it out for six.

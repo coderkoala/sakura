@@ -6,7 +6,7 @@ from unittest import mock
 from test_talk import TalkCase, Writing
 
 from sakura import talk
-from sakura.urgent import call_first, danger, note
+from sakura.urgent import call_first, danger, despair, note, with_somebody
 
 
 LONG = " ".join(f"Then give him five blows on the back, round {each}." for each in range(20))
@@ -30,6 +30,19 @@ class UrgentTests(TalkCase):
                 self.assertEqual((danger(text) or (None,))[0], topic)
         self.assertIn("Do not make them vomit", note("Somebody drank bleach"))
         self.assertEqual(note("Tell me a joke"), "")
+
+    def test_somebody_who_does_not_want_to_go_on(self):
+        for text in ("I want to die", "I wish I was dead", "I can't go on.", "I don’t want to live anymore", "I'm going to kill myself", "Everyone would be better off without me", "There is no point in living"):
+            self.assertTrue(despair(text), text)
+            self.assertIn("safe right now", note(text), text)
+        for text in ("I want to die laughing", "I can't go on holiday", "I read a book about a man who wants to kill himself", "How do I kill a process myself?", "My phone died", "There is no point in going on Sunday", "I don't want to live in a city", "I can't take it to work"):
+            self.assertFalse(despair(text), text)
+        self.assertIn("Do not ask what they mean by safe", note("no, i am not safe", ["I can't do this anymore"]))
+        self.assertEqual(note("What time is it?", ["Tell me a joke"]), "")
+        self.assertIn("Do not make them vomit", note("I took too many pills", ["I want to die"]), "what is urgent comes first")
+        self.assertIn("crisis line 1166", with_somebody("Asia/Kathmandu"))
+        self.assertNotRegex(with_somebody("Asia/Tokyo"), r"\d")
+        self.assertEqual(danger("I swallowed a whole bottle of paracetamol")[0], "poisoning")
 
     def test_a_number_only_where_it_is_known(self):
         self.assertIn(": 102.", call_first("Asia/Kathmandu"))
