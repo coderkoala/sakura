@@ -57,14 +57,14 @@ def why_no_promise(text: str, names: Any = ()) -> str:
     """The same for a promise, which is about nobody but the one who makes it."""
     if why := why_not(text):
         return why
-    others = "|".join(re.escape(each) for each in names if len(each) > 1)
-    if re.match(r"\W*(?:he|she|they|you|everybody|everyone|somebody)\b", text, re.I) and not guard.is_mean(text) or others and re.match(rf"\W*(?:{others})(?!\w)", text, re.I):
+    others = "|".join(guard.whole(each, True) for each in names if len(each) > 1)
+    if re.match(r"\W*(?:he|she|they|you|everybody|everyone|somebody)\b", text, re.I) and not guard.is_mean(text) or others and re.match(rf"\W*(?:{others})", text, re.I):
         return YOUR_OWN
     return KINDER if guard.is_mean(text) else ""
 
 
 def named(text: str, names: Any) -> bool:
-    return any(len(each) > 1 and re.search(rf"(?<!\w){re.escape(each)}(?!\w)", text, re.I) for each in names)
+    return guard.names_one(text, names)
 
 
 def quoted(text: str) -> str:
@@ -118,7 +118,7 @@ def letter_in(said: str, names: Any = ()) -> str:
     if play.HEAVY.search(text):
         return ""
     text = " ".join(each for each in re.split(r"(?<=[.!?…])\s+", text) if not (january.TENDER.search(each) or bingo.SORE.search(each) or play.TOUCHY.search(each) or re.search(r"\d|https?:|<@", each)))  # one bad sentence is no reason to throw away the letter
-    return "" if not 90 < len(text) <= 600 or any(len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I) for name in names) else f"{text} {play.pick(ENDS)}"
+    return "" if not 90 < len(text) <= 600 or guard.names_one(text, names) else f"{text} {play.pick(ENDS)}"
 
 
 def letter_of(gave: list[tuple[str, str]]) -> str:

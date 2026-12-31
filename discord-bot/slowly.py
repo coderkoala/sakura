@@ -17,6 +17,7 @@ import gnome
 import guard
 import island
 import jar
+import lost
 import play
 import poem
 import voice
@@ -182,6 +183,23 @@ class Slowly:
         await self.reply(message, year.table(name, sit, dish, now.year), allowed_mentions=NOBODY)
         return True
 
+    async def about_the_lost(self, message: discord.Message) -> bool:
+        """ "Lost and found", and "it is so quiet here" in a server: what she hears in the quiet, and one thing that waits for somebody."""
+        said, now = self.without_me(message.content).replace("’", "'"), datetime.now()
+        place, quiet = getattr(message.guild, "id", 0), lost.QUIET.fullmatch(said)
+        if not quiet and not lost.ASKED.fullmatch(said) or quiet and (not place or self.is_no_time_for_games(message, "")):
+            return False
+        if not place:
+            await self.reply(message, "The box stands in a server, where more than one can lose something. Ask me there. 📦")
+        elif quiet:
+            waits = self.still_open(place, message.channel.id)
+            there = f"And something waits here: {random.choice(waits)}." if waits else "And there is a box of things that nobody has asked for. Say \"Sakura, lost and found\"."
+            await self.reply(message, f"{'I am here.' if quiet['who'] else 'Shh.'} Listen. 🌸\n*{play.pick(lost.SOUNDS)}*\n{there}", allowed_mentions=NOBODY)
+        else:
+            words, view = self.anywhere.together.lost_box(place, now.date().isoformat())
+            await self.reply(message, words, allowed_mentions=NOBODY, **({"view": view} if view else {}))
+        return True
+
     def a_first(self, message: discord.Message, talk: bool) -> str:
         """Which first of the year this is, if any. Nobody stands in the list who wants to be left out of the newspaper."""
         place, said = getattr(message.guild, "id", 0), self.without_me(message.content)
@@ -206,6 +224,39 @@ class Slowly:
 
 class Paths:
     """The buttons under the map and under the poem. A part of `Together`."""
+
+    def lost_box(self, place: int, day: str) -> tuple[str, discord.ui.View | None]:
+        """The box of this day, with a button for each thing that is still in it."""
+        back = self.bot.lost_things.get((place, day), {})
+        left = [(number, lost.THINGS[which][0]) for number, which in enumerate(lost.today(place, day)) if number not in back]
+        return lost.page(place, day, back), buttons(*(("That is mine", sign, f"lost:{day}:{number}", GREY) for number, sign in left)) if left else None
+
+    @for_friends
+    async def lost_button(self, interaction: discord.Interaction, day: str, number: int) -> None:
+        bot, place = self.bot, interaction.guild_id or interaction.channel_id
+        what = lost.THINGS[lost.today(place, day)[number]][1]
+
+        def why_not() -> str:
+            if day != datetime.now().date().isoformat():
+                return "That was the box of another day. Say \"Sakura, lost and found\", and look what lies there now. 📦"
+            return "Somebody was faster, and took it home already. 🌸" if number in bot.lost_things.get((place, day), {}) else ""
+
+        async def put(sent: discord.Interaction, text: str) -> None:
+            text, name = " ".join(text.split()).strip(" \"“”"), guard.name(sent.user.display_name)
+            others = {bot.settings.owner_name, *(each for seen in bot.day.seen for who, each in seen[3].items() if who != sent.user.id)} - {name}
+            if why := why_not() or lost.refused(text, others):
+                return await whisper(sent, f"{why}\n-# You wrote: {discord.utils.escape_markdown(text[:300])}")
+            clean, before = discord.utils.escape_markdown, self.lost_box(place, day)[0]
+            bot.lost_things.setdefault((place, day), {})[number] = (sent.user.id, clean(name), clean(text))
+            words, view = self.lost_box(place, day)
+            if getattr(getattr(sent, "message", None), "content", "") == before:  # it still shows what she knows
+                await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+            else:  # after a restart, or from a second box in another channel: what stands there stays
+                await sent.response.send_message(words, allowed_mentions=NOBODY, **({"view": view} if view else {}))
+
+        if why := why_not():
+            return await whisper(interaction, why)
+        await interaction.response.send_modal(OneText("How did you lose it?", f"Your {what.removeprefix('a ').removeprefix('an ')}: what happened?", put))
 
     def poem_page(self, one: dict[str, Any]) -> tuple[str, discord.ui.View | None]:
         """The poem so far and whose turn it is, or the whole."""

@@ -66,8 +66,11 @@ CALLS = re.compile(rf"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?{play.HER}\b[\
 def without_call(text: str) -> str:
     """The text without her name. Every meaning asks for it, so it is worked out once for a message."""
     said = CALLS.sub("", text, count=1).strip() or text.strip()
-    fixed = play.meant(said)  # "watre teh tree"
-    return fixed if fixed != said and any(each.fullmatch(fixed) for each in (TREE, NEW_YEAR, twenty.BEGINS, gnome.ASKED)) else said
+    if said != text.strip():
+        said = re.sub(r"[,\s]+and$", "", said, flags=re.I)  # "happy new year everyone and sakura"
+    quick = play.spelled(said)  # "hapy new yr"
+    known = (each for each in (quick, play.meant(quick)) if each != said)  # "watre teh tree"
+    return next((each for each in known if any(what.fullmatch(each) for what in (TREE, NEW_YEAR, TIME_IS, year.MORNING, twenty.BEGINS, gnome.ASKED)) or RESOLUTION.search(each)), said)
 
 
 def place_of(message: discord.Message) -> int:
@@ -76,7 +79,7 @@ def place_of(message: discord.Message) -> int:
 
 
 UNTIL = re.compile(r"\W*(?:how (?:long|much time|many (?:days|hours|minutes|seconds))(?: is it| is left| are left| left| do we have| to go)?|when is|(?P<count>(?:please |can you )?(?:start (?:a|the) |do (?:a|the) )?count ?down(?: with (?:us|me))?))(?: (?:until|till?|to|before|for))?(?: it is| it's)? (?P<what>.+?)\W*", re.I)
-TIME_IS = re.compile(r"\W*what(?! is (?:time|day|year|date)\W*$)(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?\W*", re.I)
+TIME_IS = re.compile(r"\W*what(?! is (?:time|day|year|date)\W*$)(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?(?: even| again)?\W*", re.I)
 IN_TOWN = re.compile(r"\W*(?:(?:what(?:'?s| is)? (?:the )?)?time(?: is)?(?: it)?(?: right)?(?: now)?|(?P<new>(?:when (?:is|does|do they have|will it be)|what time is) (?:it )?(?:the )?new year(?:'?s)?(?: eve)?(?: come| start| begin| arrive)?)) in (?P<town>[\w .'-]{2,30}?)(?: right now| now)?\W*", re.I)
 RESOLUTION = re.compile(r"\bnew year['’]?s? resolutions?\b|^\W*(?:(?:so|and|well|ok|do you have|have you (?:made|got)|did you make|what (?:are|were|about)|tell (?:me|us)|give (?:me|us)|i need|we need|show (?:me|us)|got)\W+)*(?:any|your|my|our|some) resolutions(?: (?:for (?:me|us|you|(?:the |this |next )?(?:new )?year|\d{4})|this year|next year|yet|already|please))*\W*$|\bnew year['’]?s? resolution\b|\bwhat(?:'?s| is| was) your resolution(?: for (?:(?:the |this |next )?(?:new )?year|\d{4}))?\W*$", re.I)
 NO_PINGS = re.compile(r"(?:please )?(?:stop|no more|(?:do not|don'?t)(?: ever)?|never)(?: (?:remind(?:ing)?|ping(?:ing)?) me|(?: with)?(?: the| your| these)? (?:reminders|pings))(?: again| any ?more| please| for me)*[.!]*", re.I)
@@ -127,6 +130,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.back: dict[int, float] = {}  # friends who came back after a week, and when
         self.tree_seen: dict[int, float] = Few()  # when the whole tree was last shown in a channel
         self.breakfast: dict[tuple[int, int], dict[int, tuple[str, str]]] = Few()  # server and year -> who sits at the table on the first morning, and what they eat
+        self.lost_things: dict[tuple[int, str], dict[int, tuple[int, str, str]]] = Few()  # server and day -> which of the three went back, to whom, and how it was lost
         self.canvas = canvas.Canvas(folder / "canvas.json")
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.fibs = fibs.Fibs(folder / "fibs.json")
@@ -383,6 +387,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_crosses,  # "noughts and crosses"
             self.about_the_fibs,  # "the hat of fibs"
             self.about_the_poem,  # "a poem for two", "read our poem"
+            self.about_the_lost,  # "lost and found", "it is so quiet here"
             self.about_today,  # "what are we celebrating today?"
             self.about_the_slips,  # "my slip", on New Year's Day
             self.about_the_breakfast,  # "good morning", on New Year's Day
@@ -494,7 +499,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         """ "Flying kiss @Mina". Only the owner sends them, and only the people named are rung."""
         said = self.without_me(message.content)
         if (found := self.gestures.meant(said)) is None:
-            named = re.fullmatch(r"(.+?) (?:to|at|for) (?!me\b|him\b|her\b|them\b)([\w.-]{2,32})(?: please)?[\s.!]*", said)
+            named = re.fullmatch(r"(.+?) (?:to|at|for) (?!me\b|him\b|her\b|them\b)([\w.\u0300-\u036f\u0900-\u0963\u200d-]{2,32})(?: please)?[\s.!]*", said)
             if named is None or not self.gestures.meant(named[1]) or not await self.is_for_me(message):
                 return False
             await message.channel.send(f"Tag them, or it lands on the wrong cheek: {self.gestures.meant(named[1])[0]} @{named[2]}")  # the model would only pretend to send it
@@ -753,6 +758,9 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.back.pop(who, None)
         for table in self.breakfast.values():
             table.pop(who, None)
+        for box_ in self.lost_things.values():
+            for number in [each for each, one in box_.items() if one[0] == who]:
+                del box_[number]
         if pings and who != self.settings.owner:
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
@@ -891,6 +899,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             await games.bingo_button(interaction, play_bingo[1] or play_bingo[2], play_bingo[3] or "")
         elif hat := re.fullmatch(r"fib:([0-9a-f]{8}):(put|read|guess|tell|next)", pressed):
             await games.fibs_button(interaction, hat[1], hat[2])
+        elif thing := re.fullmatch(r"lost:(\d{4}-\d\d-\d\d):([0-2])", pressed):
+            await games.lost_button(interaction, thing[1], int(thing[2]))
         elif verse := re.fullmatch(r"poem:([0-9a-f]{8}):(line|bell|end)", pressed):
             await games.poem_button(interaction, verse[1], verse[2])
         elif knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):

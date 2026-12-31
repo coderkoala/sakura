@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import deeper
+import guard
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 PASSAGES = 4
@@ -58,8 +59,8 @@ def pronoun_hint(text: str, before: str, known: list[str]) -> str:
         from sakura.said import pronoun_unsaid
     except ImportError:
         return ""
-    here = [name for name in dict.fromkeys(known) if re.search(rf"\b{re.escape(name)}\b", f"{text}", re.I)]
-    about = "\n".join(line for line in before.splitlines() if any(re.search(rf"\b{re.escape(name)}\b", line, re.I) for name in here)) if here else before
+    here = [name for name in dict.fromkeys(known) if re.search(guard.whole(name, True), text, re.I)]
+    about = "\n".join(line for line in before.splitlines() if any(re.search(guard.whole(name, True), line, re.I) for name in here)) if here else before
     said = f"{text}\n{''.join(f'tell {name.capitalize()}. ' for name in here)}"
     return str(pronoun_unsaid(said, about))
 
@@ -344,7 +345,7 @@ class Assistant:
 
     def names_a_figure(self, words: str) -> bool:
         """Whether the picture program would put the looks of one of the owner's own figures into these words. Those are not for a text that friends wrote."""
-        return any(re.search(rf"\b{re.escape(each['title'].strip())}\b", words, re.I) for each in self.ready().records.list("figure") if each["title"].strip())
+        return any(re.search(guard.whole(each["title"]), words, re.I) for each in self.ready().records.list("figure") if each["title"].strip())
 
     def without_the_known(self, words: str, portraits: bool) -> str:
         """The words with "a figure" for whoever the owner has shown her how to draw: made-up figures, and with `portraits` also who was trained. Whoever is still named then is somebody else."""
@@ -353,7 +354,7 @@ class Assistant:
         trained = [each["name"] for each in everything()] if portraits else []
         names = [each for each in (*(one["title"] for one in self.ready().records.list("figure")), *trained) if each.strip()]
         for name in sorted(names, key=len, reverse=True):
-            words = re.sub(rf"\b{re.escape(name.strip())}\b", "a figure", words, flags=re.I)
+            words = re.sub(guard.whole(name), "a figure", words, flags=re.I)
         return re.sub(r"\b(?:me|myself)\b", "a figure", words, flags=re.I) if trained else words
 
     def note(self, text: str) -> None:

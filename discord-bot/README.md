@@ -61,6 +61,8 @@ Her answers to friends are checked first: no insults, no unknown links, none of 
 | "Sakura, the firsts of the year" | In January she notes ten firsts: the first laugh, the first complaint, the first good night |
 | "Sakura, happy new year" | On 31 December you burn what shall stay behind. In the first week of January come wishes, a word for the year, and a small promise, which she asks about once. "Forget my wish" takes yours down |
 | "Sakura, good morning" | On the morning of 1 January there is a breakfast under the tree: each of you gets a plate, and sees who sits there already. "Good morning, is there coffee?" puts coffee on yours |
+| "Sakura, lost and found" | Three odd things a day that nobody has asked for. Say how you lost one, and it is yours. When all three are gone, there is still something at the bottom of the box |
+| "Sakura, it's so quiet here", "anybody here?" | She tells you what she hears in the quiet, and which game waits for somebody |
 | "Sakura, my slip" | On New Year's Day everybody draws a slip from the tree, with a kind of luck on it. In a server each new slip uncovers one more piece of what the year holds for all of you |
 | "Sakura, a poem for two", "Sakura, read our poem" | A line each in turn, over days if you like, and now and then one of hers. She rings only for whoever pressed **Ring me when it is my turn** |
 | "Sakura, the hat of fibs" | A true and very odd sentence without its end. Each of you writes an end that sounds true, all go into the hat with the real one and a fib of hers, and then you guess: a point for the truth, and one for each who falls for your fib. The whole evening is one message, which changes |
@@ -147,7 +149,7 @@ The second address of the setup asks for these. To answer: **View Channels**, **
 
 ## What she keeps, and for how long
 
-All of it lies in this folder as small files, which Git ignores. Conversations are only in memory: a restart ends them, and of a hundred she forgets the oldest. So is, for half an hour, that somebody is in distress, and until a restart who sat at the breakfast of 1 January. So is the last story with holes of a channel, which she can read by the fire for a day.
+All of it lies in this folder as small files, which Git ignores. Conversations are only in memory: a restart ends them, and of a hundred she forgets the oldest. So is, for half an hour, that somebody is in distress, and until a restart who sat at the breakfast of 1 January, and who took what out of the box of lost things. "Sakura, forget me" takes your name out of both. So is the last story with holes of a channel, which she can read by the fire for a day.
 
 | File | What is in it | How long | "Sakura, forget me" |
 | --- | --- | --- | --- |

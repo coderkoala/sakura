@@ -103,7 +103,7 @@ class Fibs(Kept):
             return TRUE  # before the insults: a guinea pig is one, and so is a tug of war
         if why := play.not_here(text) or (guard.NOT_HERE if guard.is_rude(text) or play.TOUCHY.search(text) or guard.NOT_FUNNY.search(text) else ""):
             return why
-        if "<@" in text or re.search(r"https?:|www\.|\.(?:com|net|org|gg)\b", text, re.I) or any(re.search(rf"(?<!\w){re.escape(each)}(?!\w)", text, re.I) for each in names if len(each) > 1):
+        if "<@" in text or re.search(r"https?:|www\.|\.(?:com|net|org|gg)\b", text, re.I) or guard.names_one(text, names):
             return NO_PEOPLE
         if not 0 < len(ending) <= LONG:
             return SHORTER

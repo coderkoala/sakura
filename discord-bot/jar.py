@@ -4,6 +4,8 @@ import random
 import re
 from typing import Any
 
+import guard
+
 from brain import Kept
 
 MOST, A_DAY, LONGEST = 80, 3, 200  # moments in a jar, of one person in a day, letters in one
@@ -72,7 +74,7 @@ class Jar(Kept):
         there = self.kept.get(str(place), {}).get("moments", [])
         if one is None or one not in there:
             return None
-        named = len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)|<@!?{who}>", one["text"], re.I)
+        named = guard.names_one(one["text"], [name]) or re.search(rf"<@!?{who}>", one["text"])
         if who not in (one["who"], owner) and not named:
             return False
         self._keep(place, [each for each in there if each != one])

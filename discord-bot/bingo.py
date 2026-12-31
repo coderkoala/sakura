@@ -77,7 +77,7 @@ def why_not(text: str, names: Any = ()) -> str:
         return "A guess is a few words, without a link. For example: “Somebody finishes a book”."
     if SORE.search(said) or january.is_tender(re.sub(r"\beat(?:s|ing)?\b(?! (?:less|more|nothing|too|enough|again|only))", "have", said, flags=re.I)) or feelings.is_real(said) or play.TOUCHY.search(said) or feelings.is_sad(said) or guard.is_mean(said) or guard.BAD.search(said):
         return NOT_THIS
-    if len(set(people_in(text))) > 1 or KIN.search(said) or any(len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", said, re.I) for name in names):
+    if len(set(people_in(text))) > 1 or KIN.search(said) or guard.names_one(said, names):
         return TAG_THEM
     return ""
 
@@ -93,6 +93,8 @@ def a_name_in(text: str) -> bool:
     first, *others = re.findall(r"[^\W\d_][\w'’]*", text) or [""]
     if text.isupper():
         return False
+    if any("\u0904" <= each <= "\u0939" for each in text) and re.search(r"[a-z]", text):  # one word of Nepali in an English line is a name
+        return True
     return any(each[:1].isupper() and each.lower().replace("’", "'") not in MONTHLY for each in others) or first[:1].isupper() and first.lower() not in OPENERS and bool(re.match(rf"\W*{re.escape(first)}(?:'s|’s)? (?:gets?|has|will|is|finds?|goes|learns?|finishes|wins?|makes?|buys?|says?|writes?|comes?|forgets?|starts?|stops?|and)\b", text))
 
 

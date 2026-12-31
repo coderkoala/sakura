@@ -46,7 +46,7 @@ class NewYear:
         found += [("place", each["name"]) for one in here(bot.island) for each in one["fields"].values() if each["who"] == who and each["name"]]
         found += [("guess", each["text"]) for one in here(bot.bingo) if one["year"] == then for each in one["guesses"].values() if each["who"] == who and not each["asks"]]
         sore = lambda text: january.TENDER.search(text) or bingo.SORE.search(text) or museum.REAL.search(text) or bingo.KIN.search(text) or play.TOUCHY.search(text) or feelings.is_sad(text) or guard.is_mean(text) or "<@" in text
-        named = lambda text: any(len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I) for name in names)
+        named = lambda text: guard.names_one(text, names)
         kinds: dict[str, list[tuple[str, str]]] = {}
         for kind, text in found:
             if text and not sore(text) and not named(text) and (kind == "place" or not bingo.a_name_in(text)):

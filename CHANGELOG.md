@@ -127,6 +127,7 @@
 - On Discord, everyday sentences such as "where is the museum?" or "promise" no longer start a game. A question that needs the library twice is answered sooner, and one damaged reminder no longer keeps the others from ringing unnoticed.
 - On Discord, Sakura finds far more answers in her library: how far the moon is, when the Titanic sank, who won the World Cup of 2018. When her books say nothing, she says so and offers something else. New is the hat of fibs: a true and very odd sentence without its end, and you guess which end is the real one. Say "Sakura, the hat of fibs".
 - On Discord, the games no longer take "guinea pig", "I won the race" or "my phone died" for something hurtful or sad, and "drink more water" is a promise that Sakura may ask about. When the clock is put back at midnight, the page of the old year does not come once more, and "how long until 2027?" is answered in 2027 as well.
+- On Discord, Sakura understands hasty messages such as "hapy new yr" and "thank u", is kind about a hangover, and knows short, accented and Nepali names wherever she must not repeat or mix them up. For quiet days there is a box: "Sakura, lost and found".
 - What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
 - Answers from a repair guide are shorter, and "how do volcanoes erupt" reads the passage that explains it.
 - "I lent my drill to Bikash", "Who has my drill?" and "I called my mother today" work: a relative needs no name.

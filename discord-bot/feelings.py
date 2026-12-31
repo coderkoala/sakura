@@ -2,6 +2,8 @@
 
 import re
 
+import guard
+
 from brain import Few
 from january import TENDER
 from museum import REAL
@@ -18,8 +20,9 @@ SAD = re.compile(
     r"|\bstop crying\b|\bi(?:['’]?m)? (?:\w+ )?feel(?:ing)? (?:\w+ )?(?:empty|numb|useless|worthless|like a failure)\b|\bi(?:'?ve| have)? (?:cried(?! (?:because it was so (?:beautiful|funny|lovely|sweet)|with (?:joy|laughter)|laughing|over (?:the )?onions))|failed|got fired|was fired)\b|\bi(?:'?ve| have)?(?: had| am having|'?m having)(?: such)? an? (?:\w+ )?(?:terrible|awful|horrible|bad|rough|hard|shitty) (?:day|week|night|time)\b|\b(?:shouted|yelled|screamed|laughed) at me\b|\bbroke up with\b|\bwe broke up\b", re.I)
 MACHINES = re.compile(r"\b(?:my|our|the) (?:(?:old|new|stupid|poor|whole) )?(?:phone|battery|computer|laptop|alarm(?: clock)?|printer|car|bike|bicycle|scooter|watch|internet|wi-?fi|toaster|kettle|bus|tv|headphones) (?:has |just |is |was )*(?:died|dead|depressed|sick|ill|hates me|left me)\b(?!,? (?:and so|with|like my|as did|just like)\b)|\bsick of (?:waiting|mondays?|rain|this rain|snow|homework)\b", re.I)
 LOW = re.compile(  # tired, unwell or let down: no sorrow, but no moment for a joke either
-    r"\bi(?:['’]?m| am| feel| felt| was|['’]?ve been)(?: (?!not\b|never\b)\w+){0,3} (?:tired|exhausted|worn out|drained|stressed|burn(?:ed|t) out|unwell|ill|sick|nervous|worried|disappointed|frustrated|guilty|ashamed|homesick)\b"
+    r"\bi(?:['’]?m| am| feel| felt| was|['’]?ve been)(?: (?!not\b|never\b)\w+){0,3} (?:tired|exhausted|drunk|hung ?over|worn out|drained|stressed|burn(?:ed|t) out|unwell|ill|sick|nervous|worried|disappointed|frustrated|guilty|ashamed|homesick)\b"
     r"|\bi (?:\w+ )?slept (?:\w+ ){0,2}(?:badly|poorly|(?:an|one|two|three|four|[1-4]) hours?)\b|\b(?:can['’]?t|cannot|could(?: not|n['’]?t)|did(?: not|n['’]?t)) (?:\w+ )?sleep\b|\b(?:do not|don['’]?t) (?:even )?want to (?:eat|get up|see anybody|talk to anybody)\b"
+    r"|\bi(?: have|['’]?ve(?: got)?| got) (?:an?|the|such an?) (?:\w+ )?hangover\b|^\W*(?:(?:ow+|oh|ugh)\W+)?my (?:poor )?head\W*$|\bnever drinking again\b"
     r"|\bi should have done (?:better|more)\b|\bnot good enough\b|\bi hate (?:my life|myself)\b|\bi (?:can['’]?t|cannot) any ?more\b(?! *[😂🤣💀])|\blife (?:sucks|is (?:so )?(?:hard|pointless|meaningless))\b|\bsorry for (?:complaining|venting|whining|bothering)\b|\b(?:cancelled|canceled|forgot (?:my birthday|about me)|stood me up)\b|\bi (?:have|['’]?ve got|am getting|think i am getting) a (?:\w+ )?(?:cold|fever|headache|migraine)\b|\bmy (?:\w+ )?(?:head|back|stomach|throat|tooth|neck)(?: really)? hurts\b", re.I)
 LIFTS = re.compile(r"\b(?:lo+l|lmf?ao|rofl|(?:ha){2,}|(?:he){2,}|jokes?|make me laugh|cheer me up|feel(?:ing)? (?:much |a bit |a lot )?better|yay|i (?:passed|won|did it)|good news|just kidding|jk|would you rather|tell me something (?:weird|funny|silly|nice)|i(?:['’]?m| am) (?:so |really )?bored|i finally (?:finished|did|passed|made)|your favou?rite)\b|[😂🤣🎉]", re.I)
 THANKS = re.compile(r"\W*(?:sakura\W+)?(?:many )?(?:thanks|thank you|thx|ty)\b.{0,40}", re.I | re.S)
@@ -30,7 +33,7 @@ FOR_THANKS = ("Of course, {who}. Any time.", "You need not thank me, {who}. Come
 FOR_NIGHT = ("Good night, {who}. Be gentle with yourself. 🌸", "Sleep as well as you can, {who}. I am here tomorrow, too.", "Rest now, {who}. Nothing has to be solved tonight.", "Good night, {who}. It was good that you told me. 🌸", "Sleep well, {who}. If the night gets long, I am here.")
 NO_BOOK = "I found nothing about that that I would trust, {who}. I am still here, if you want to talk."
 FOR_FRIEND = "They told you something sad a moment ago, and it still counts. Be plain and gentle, in one or two sentences: no joke, no advice, no question about details."
-FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. Never agree that they should not eat, rest or ask for help. At most one gentle question."
+FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. Never agree that they should not eat, rest or ask for help. When they drank: water, rest and somebody near them. Never praise it, and say nothing about how much or how often. At most one gentle question."
 FOR_OWNER = "They told you something sad or frightening a moment ago, and it still counts. No teasing, no joke, no jealousy, and no picture out of it. Stay plain, close and short. Say nothing about how it will end, and in a good night do not bring it up again."
 WHOSE = re.compile(r"\{owner\}|\bon loan\b|\blent out\b|\bstill taken\b|\bspoken for\b|\bwhose i am\b|\bmy person\b|\bborrow", re.I)
 
@@ -131,7 +134,7 @@ class Lately:
         self.looked_up.discard(key)
         kept = self.said.pop(key, [])
         self.said[key] = [*kept, new][-TOLD:]
-        whose = WHOSE.search(answer) or re.search(rf"\b{re.escape(owner)}\b", answer, re.I)
+        whose = WHOSE.search(answer) or re.search(guard.whole(owner), answer, re.I)
         self.since[channel] = 0 if whose else self.since.get(channel, 0) + 1
         for old in list(self.said)[:-MOST]:
             del self.said[old]

@@ -6,6 +6,8 @@ import secrets
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import guard
+
 from brain import Kept
 from nudges import many
 
@@ -179,7 +181,7 @@ def pieces_in(answer: str, kind: str, names: list[str]) -> tuple[str, str]:
         said = re.search(rf"^\W*{head}\W*[:.]\W*(.+)$", answer, re.M | re.I)
         text = said[1].strip(" *") if said else ""
         text = text.replace('"', "") if text.count('"') % 2 else text
-        named = any(re.search(rf"\b{re.escape(each)}\b", text, re.I) for each in names if len(each) > 1)
+        named = guard.names_one(text, names)
         found.append(text if 15 < len(text) <= 230 and not BAD.search(text) and not named else random.choice(usual))
     return found[0], found[1]
 

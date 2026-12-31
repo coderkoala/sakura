@@ -198,7 +198,7 @@ class Talking:
             before = "\n".join(f"- They said: {asked}\n- You said: {answer}" for asked, answer in one.lines)
             with contextlib.suppress(ModelError, asyncio.TimeoutError):
                 said = await asyncio.wait_for(self.ask_model([], f"What was said before:\n{before}\n\nWhat they say now:\n{question}", f"{distress.STAYS}\n{NO_GUESSES}", THINKS_IN_BANTER), STAYS_WAIT)
-                owner = re.search(rf"\b{re.escape(self.settings.owner_name)}\b", said, re.I)
+                owner = re.search(guard.whole(self.settings.owner_name), said, re.I)
                 if (fits := distress.fits_now(said)) and not owner and not guard.is_mean(said) and not guard.tells_rules(said, distress.STAYS):
                     return fits
         return play.pick(distress.HERE)
@@ -559,6 +559,7 @@ class Talking:
 
     def at_once(self, author: Any, question: str, before: str = "", channel: int = 0) -> str:
         """What a friend hears without a model and without a book. It counts for nothing in their hour."""
+        question = question if play.HEAVY.search(question) else play.spelled(question)  # what is heavy is looked for in both
         said = self.fixed(author, question, before, channel)
         if said:
             self.lately.answered(channel, author.id, question, said, self.settings.owner_name, time.time())
@@ -585,7 +586,7 @@ class Talking:
             self.shared[author.id] = shared[1]
         elif (fewer := IF_ONLY.fullmatch(question)) and author.id in self.shared and int(fewer["people"]) > 1:
             question = f"split {self.shared[author.id]} between {fewer['people']} people"
-        if re.fullmatch(r"\W*(?:and )?(?:another|one more|more|again)(?: one)?(?: please| pls)?\W*", question, re.I) and before in play.JOKES:
+        if re.fullmatch(r"\W*(?:and )?(?:another|one more|more|again)(?: one)?(?: please| pls)?\W*", question, re.I) and any(each in play.JOKES for each in (before, *(answer for _asked, answer in self.lately.before(channel, author.id, time.time())))):
             question = "tell me a joke"
         if re.fullmatch(r"\W*(?:me too|same(?: here)?|us too|(?:no|nah|something|anything) ?(?:else)?|another|you (?:choose|pick|decide))\W*", question, re.I) and before in play.BORED:  # the answer to that was no help
             question = "what now"
@@ -652,6 +653,8 @@ class Talking:
             return said, ""
         if mine:
             self.lately.hear(channel, who.id, question, time.time(), bool(play.HEAVY.search(question)))
+        else:
+            question = play.spelled(question)
         said, gif = await self.thought_out(message, question, mine)
         if not mine:
             said += self.keeps_liking(message, question)
@@ -807,12 +810,12 @@ class Talking:
     @staticmethod
     def is_talk(question: str) -> bool:
         """What friends say that no library answers: an odd question, or no question at all."""
-        return bool(play.ODD.search(question)) or not ASKS.search(question) and not LEADS_IN.search(question) and bool(play.CHATS.search(question))
+        return bool(play.ODD.search(question) or play.SAYS.search(question)) or not ASKS.search(question) and not LEADS_IN.search(question) and bool(play.CHATS.search(question) or play.SIGHS_SO.search(question))
 
     async def banter(self, question: str, channel: int, who: int, recalls: bool = False) -> str:
         """An opinion on "bear or shark?" instead of a refusal. The model gets the question, what this friend and she said just before, and what the friend told her earlier this evening. Empty: this is one for the library."""
         owner = self.settings.owner_name
-        if re.search(rf"\b{re.escape(owner)}\b|{play.ABOUT_OWNER}", question, re.I):
+        if re.search(rf"{guard.whole(owner)}|{play.ABOUT_OWNER}", question, re.I):
             return play.pick(play.GUARDED).format(owner=owner)
         if play.COMPARES.search(question) or play.TOUCHY.search(question):
             return play.pick(play.DODGES)

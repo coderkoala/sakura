@@ -95,11 +95,12 @@ def clock_is(clock):
 
 
 brain = load("brain")
+guard = load("guard")
 knocks, crosses = load("knocks"), load("crosses")
 reminders = load("reminders")
 january, museum = load("january"), load("museum")
 feelings = load("feelings")
-guard, distress = load("guard"), load("distress")
+distress = load("distress")
 play, crowd = load("play"), load("crowd")
 bingo = load("bingo")
 year, nudges = load("year"), load("nudges")
@@ -112,7 +113,7 @@ holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 canvas = load("canvas")
-hints, firsts = load("hints"), load("firsts")
+hints, firsts, lost = load("hints"), load("firsts"), load("lost")
 deeper, fibs = load("deeper"), load("fibs")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
@@ -131,6 +132,30 @@ class WholeListTests(unittest.TestCase):
     def check(self, refuses, fine, never):
         self.assertEqual([each for each in fine.split("|") if refuses(each)], [], "refused, and harmless")
         self.assertEqual([each for each in never.split("|") if not refuses(each)], [], "taken, and it hurts somebody")
+
+    NAMED = ("asha lost a shoe/Asha", "Zoe wins/Zoë", "Zoë wins/Zoe", "Zoe\u0308 wins/Zoë", "JOSÉ sings/Jose", "आशा आयो/आशा", "आशाले भात खायो/आशा", "ओम gets a hat/ओम", "om gets a hat/Om", "asha sings/✨Asha Gurung✨", "asha sings/Asha99",
+             "Man sings/Man", "asha/𝓐𝓼𝓱𝓪", "Bo's hat/Bo", "the big bo/The Big Bo", "क्षितिज runs/क्षितिज", "with Ram!/Ram_xx")
+    NOT_NAMED = ("tomatoes from home/Om", "books/Bo", "the man lost a shoe/Man", "I will win/Will", "आशिष आयो/आशा", "आश/आशा", "washable/Asha", "k wins/K", "anything/🌸", "anything/")
+
+    def test_names_of_every_kind(self):
+        """Short ones, with accents, in Devanagari, and those that are also a word."""
+        named = lambda each: guard.names_one(each.split("/")[0], [each.split("/")[1]])
+        self.assertEqual(([each for each in self.NAMED if not named(each)], [each for each in self.NOT_NAMED if named(each)]), ([], []))
+        self.check(lambda text: guard.is_mean(text), "the café is lovely|आशा is great|Zoë is late", "आशा is stupid|Zoe\u0308 is stupid|Élodie is an idiot|nobody likes आशा|everybody hates Om")
+        self.assertEqual([guard.name(each) for each in ("आशा", "\u202eahsA", "\u3164", "Zoë")], ["आशा", "ahsA", "friend", "Zoë"])
+        self.assertEqual((play.liked("i like tomatoes", ["Om"]), play.liked("i love आशा", ["आशा"])), ("tomatoes", ""))
+        self.assertEqual(bingo.why_not("आशा gets a hat", ["आशा"]), bingo.TAG_THEM)
+        self.assertTrue(bingo.a_name_in("the cat of आशा learns"))
+        self.assertTrue(re.search(guard.whole("Night"), "a fox at night", re.I), "a figure of the owner counts however it is written")
+        self.assertTrue(play.slighted("आशा is so annoying", ["आशा"]))
+        self.assertEqual(reminders.TAG_THEM.fullmatch("remind आशा to join")["who"], "आशा")
+
+    def test_the_lost_things(self):
+        self.check(lambda text: lost.refused(text, {"Cara", "Bo", "आशा"}), "I waved too hard|the dog ate the map|I danced until it fell off|my cat stole it at midnight|I sat on it, twice|a guinea pig drove it home",
+                   "Cara stole it|my mum threw it away|Because Bo is an idiot|when my grandma died|i want to die|https://x.com|<@123> has it|I cried all night|आशाले चोर्यो|you are stupid")
+        self.check(lambda text: lost.QUIET.fullmatch(text) or lost.ASKED.fullmatch(text), "quiet|be quiet|quiet please|I lost my keys|is anybody there who can help me|my dog is dead|he is dead|I feel dead inside",
+                   "it's so quiet here|why is it so quiet?|anybody here?|hello is anyone there|dead chat|this server is dead|where is everyone|lost & found|the lost and found box|what's in the lost and found?")
+        self.assertLess(max(len(lost.page(9, str(day), {each: (1, "n" * 40, "w" * 2 * lost.LONG) for each in range(3)})) for day in range(99)), 2000)
 
     def test_everything_she_can_say(self):
         """Every sentence in the code, not only those in lists."""
@@ -4813,6 +4838,66 @@ class BotTests(Here):
         for text in ("good morning vietnam", "it is a good morning for tea"):
             self.assertFalse(year.MORNING.fullmatch(text), text)
 
+    def test_what_hasty_thumbs_write(self):
+        for text, meant in (("hapy new yr", "happy new year"), ("im sooo drunk", "i'm so drunk"), ("r u ok", "are you ok"), ("thank u!!", "thank you!!"), ("goood nite", "good night"), ("SAKURAAA HEY", "sakura hey"),
+                            ("where is Ur", "where is Ur"), ("what is r", "what is r"), ("hmmm", "hmmm"), ("zzz", "zzz"), ("see http://u.ur/x", "see http://u.ur/x"), ("the class will miss Anna", "the class will miss Anna")):
+            self.assertEqual(play.spelled(text), meant)
+        self.january(datetime(2027, 1, 1, 0, 10))
+        for text in ("SAKURAAA happy new yeaaar", "sakura hapy new yr 🎉", "happy new year everyone and sakura"):
+            self.assertTrue(self.module.CALLED.search(text), text)
+            self.assertIn(self.module.without_call(text).lower().strip(" 🎉"), ("happy new year", "happy new year everyone"), text)
+        for text, said in (("sakura thank u", "thank"), ("sakura good nite", "good night"), ("sakura joke", "tell me a joke"), ("sakura is the shop open today", "SHOPS")):
+            answer = self.in_garden(text)[0]
+            pool = play.SHOPS if said == "SHOPS" else next(lines for asked, lines in play.SMALL_TALK if re.fullmatch(asked, said if said != "thank" else "thank you"))
+            self.assertIn(answer.split("\n")[0], [each.format(who=name, owner="Kai") for each in pool for name in ("name2", "Mina")], text)
+        self.assertIn(self.in_garden("sakura same")[0], [each.format(who=name) for each in play.NODS for name in ("name2", "Mina")])
+        self.assertEqual(self.asked, [])
+        self.assertTrue(play.HEAVY.search("i wanna diiie"), "what is heavy is looked for in what they really wrote")
+
+    def test_talk_is_no_question_for_the_library(self):
+        for text in ("what a night", "poor cat", "mine is to drink more water", "back to work tomorrow ugh", "be nice to cara", "never drinking again", "2027 is already boring"):
+            self.assertTrue(self.bot.is_talk(text), text)
+        for text in ("what a transistor does", "why is the sky blue?", "what is a black hole", "how much is 3 miles in km", "who is the oldest person today", "poor countries in the world by income", "symptoms of flu today", "capital of nepal again", "weather tomorrow", "too many paracetamol"):
+            self.assertFalse(self.bot.is_talk(text), text)
+        for text in ("i'm so drunk", "i have the worst hangover ever", "my head", "never drinking again"):
+            self.assertTrue(feelings.LOW.search(text), text)
+        for text in ("my head of department called", "the ship is drunk with wind"):
+            self.assertFalse(feelings.LOW.search(text), text)
+
+    def test_the_box_of_lost_things(self):
+        self.january(datetime(2027, 1, 3, 15))
+        self.bot.allowlist.approve(OTHER)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        self.assertIn("Listen", said := self.in_garden("it's so quiet here")[0])
+        self.assertTrue(any(each in said for each in lost.SOUNDS))
+        self.assertIn("I am here", self.in_garden("anybody here?")[0])
+        self.assertIn("Lost and found", self.in_garden("lost and found")[0])
+        self.assertIn("in a server", self.say("lost and found", FRIEND)[0])
+        things = [lost.THINGS[each][1] for each in lost.today(9, "2027-01-03")]
+        said, page, names = self.pressed("lost:2027-01-03:0", text="it *ran* away")  # a page that she does not know, as after a restart: it stays, and there is a new one
+        self.assertEqual((page, names), ("", ["lost:2027-01-03:1", "lost:2027-01-03:2"]))
+        self.assertIn(f"~~{things[0]}~~ went back to **", said)
+        self.assertIn("it \\*ran\\* away", said)
+        self.assertIn("faster", self.pressed("lost:2027-01-03:0", OTHER, "no, mine")[0])
+        self.assertIn("another day", self.pressed("lost:2027-01-02:1", text="x")[0])
+        self.assertEqual(self.pressed("lost:2027-01-03:1", text="you are an idiot")[0].split("\n")[0], guard.NOT_HERE)
+        self.assertNotIn("folded note", self.pressed("lost:2027-01-03:1", OTHER, "it wanted to see the sea")[0])
+        said, _page, names = self.pressed("lost:2027-01-03:2", text="I danced")
+        self.assertIn("folded note", said)
+        self.assertEqual((names, self.asked), ([], []))
+        self.bot.lost_things.clear()
+        done, call = self.pressing(FRIEND, "lost:2027-01-03:2")
+        call.message.content = self.bot.anywhere.together.lost_box(9, "2027-01-03")[0]
+        asyncio.run(self.bot.on_interaction(call))
+        done_too, sent = self.pressing(FRIEND)
+        sent.message.content = call.message.content
+        asyncio.run(done[0][1].then(sent, "it rolled off"))
+        self.assertEqual([kind for kind, _words, _hidden in done_too], ["edit_message"], "the box changes, and there is no second one")
+        self.pressed("lost:2027-01-03:1", OTHER, "it wanted to see the sea")
+        self.in_garden("forget me")
+        self.assertEqual({one[0] for one in self.bot.lost_things[9, "2027-01-03"].values()}, {OTHER})
+        self.assertFalse([each for each in self.folder.glob("*.json") if "danced" in each.read_text()])
+
     def test_breakfast_also_for_the_short_of_words(self):
         self.january(datetime(2027, 1, 1, 9))
         for text in ("morning", "gm sakura", "good mornin everybody", "hi, good morning"):
@@ -5943,6 +6028,7 @@ class BotTests(Here):
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
                                          f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "canvas:wish", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "holes:aaaaaaaa:word", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
+        names |= {f"lost:{day}:{number}": both for number in range(3)}
         names |= {f"fib:{hat.id}:{what}": both for what in ("put", "read", "guess", "tell", "next")}
         names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:old", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
         names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}

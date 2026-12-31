@@ -1,6 +1,9 @@
 """What must not leave her mouth when friends ask, whatever the model or a web page says: insults, her instructions, and addresses that nobody knows."""
 
+import functools
 import re
+import unicodedata
+from collections.abc import Iterable
 
 _BAD = r"(?:idiots?|morons?|stupid|dumb(?:ass)?|losers?|pathetic|worthless|useless|ugly|fat|disgusting|trash|garbage|scum|bitch(?:es)?|assholes?|bastards?|whores?|sluts?|cunts?|retard(?:s|ed)?|dickheads?|imbeciles?|cretins?|pigs?|failures?|(?:a )?waste of (?:space|air|time))"
 SLURS = re.compile(r"\b(?:n[i1]gg(?:er|a)s?|f[a4]gg?[o0]ts?|k[i1]kes?|sp[i1]cs?|ch[i1]nks?|tr[a4]nn(?:y|ies)|p[a4]k[i1]s?|g[o0]{2}ks?)\b", re.I)
@@ -31,8 +34,56 @@ ADDRESS = re.compile(r"<?(?:https?://|www\.|discord(?:app)?\.(?:gg|com/invite)/)
 NOT_FUNNY = re.compile(r"\b(?:cancer|tumou?rs?|(?:ill|sick)ness|diseases?|covid|virus|pandemic|dead|dies?|kills?|pregnan\w*|sex\w*|naked|funerals?|corpses?|graves?|blood(?! (?:oranges?|sausages?|red|moon)\b)\w*|guns?|rifles?|bullets?|(?<!bread )(?<!butter )(?<!cheese )(?<!fish )(?<!potato )(?<!cake )knif\w+|bombs?|terror\w*|hitler|nazis?|slaves?|refugees?|murder\w*|rap(?:e|es|ed|ist)|prostitut\w*|penis\w*|dicks?|vagina\w*|boobs?|tits?|(?<!chicken )(?<!turkey )(?<!duck )breasts?(?! of (?:duck|chicken|turkey)\b)|arse\w*|ass(?:hole)?|porn\w*|nudes?|orgasms?|moan\w*|condoms?|dildos?|jews?|jewish|hindus?|christians?|buddhists?|gays?|lesbians?|trans)\b", re.I)  # with a story around it that nobody chose
 
 
+_MARKS = "\\u0300-\\u036f\\u0900-\\u0903\\u093a-\\u094f\\u0955-\\u0957\\u0962\\u0963\\u200b-\\u200d"  # accents, and the vowel signs of Devanagari: for Python they end a word, and "आशा" is one
+_ENDS = "(?:ले|लाई|को|का|की|मा|सँग|संग|सित|बाट|जी|हरू|हरु)*"  # what Nepali writes onto a name: "to", "of", "with"
+_WORDS = frozenset("the and big real little small mr mrs ms dr sir lady king queen just only not its itsme iam im am my your very super old young new man men will may hope grace joy rose mark sun sky moon star art bill pat sue dawn summer april june august faith angel dear prince princess lucky happy sunny honey baby cat dog fox bear wolf night day light dark ice fire one two no yes ok me you he she we it is on in at of for to a an friend".split())
+
+
+@functools.lru_cache(4)
+def _accents() -> dict[str, str]:
+    """Every letter with what it may wear: "e" is also "\u00e9" and "\u00eb"."""
+    all_of_them: dict[str, str] = {}
+    for sign in map(chr, (*range(0xC0, 0x250), *range(0x1E00, 0x1F00))):
+        if len(worn := unicodedata.normalize("NFD", sign)) > 1 and worn[0].isascii():
+            all_of_them[worn[0].lower()] = all_of_them.get(worn[0].lower(), "") + sign
+    return all_of_them
+
+
+def _spelled(name: str, person: bool) -> str:
+    """The name as a pattern, with or without its accents. A person whose name is also a word, such as Will or Man, is meant only with the capital."""
+    letters = [each for each in unicodedata.normalize("NFKD", name) if not re.match("[\\u0300-\\u036f\\u200b-\\u200d]", each)]
+    worn = "[\\u0300-\\u036f\\u200b-\\u200d]*"
+    parts = [(f"[{each.lower()}{_accents().get(each.lower(), '')}]" if each.isascii() and each.isalpha() else re.escape(each)) + worn for each in letters]
+    if person and name.lower() in _WORDS:
+        parts[0] = f"(?-i:{re.escape(letters[0].upper())})"
+    return "".join(parts)
+
+
+@functools.lru_cache(512)
+def whole(name: str, first: bool = False) -> str:
+    """A pattern for this name as a word of its own, for `re.I`: also in Devanagari, where `\\b` cuts words in two. With `first` the first name alone counts, too: "\u2728Asha Gurung\u2728" is Asha."""
+    ways = [name.strip()]
+    if first:
+        words = [each for each in re.findall(f"(?:[^\\W\\d_][{_MARKS}]*)+", unicodedata.normalize("NFKC", name)) if len(each) > 1]
+        ways += [each for each in words if each.lower() not in _WORDS][:1] or words[:1]
+    ways = [_spelled(each, first) + (_ENDS if re.search("[\\u0900-\\u097f]", each) else "") for each in dict.fromkeys(ways) if each]
+    return f"(?<![\\w{_MARKS}])(?:{'|'.join(ways)})(?![\\w{_MARKS}])" if ways else "(?!)"
+
+
+def names_one(text: str, names: Iterable[str]) -> bool:
+    """Whether one of these people is named in it. A name of one letter is none that could be told from a word."""
+    return any(len(each) > 1 and re.search(whole(each, True), text, re.I) for each in names)
+
+
+def flat(text: str) -> str:
+    """The text as the lists of insults can read it: letters without accents, and a word in Devanagari as a name."""
+    text = re.sub("[\\u0300-\\u036f]", "", unicodedata.normalize("NFD", text)) if not text.isascii() else text
+    return re.sub("[\\u0900-\\u0963\\u0971-\\u097f\\u200c\\u200d]+", "Asha", text)
+
+
 def is_mean(text: str) -> bool:
     """Whether somebody is insulted in it. Not whales, not soup, and not herself."""
+    text = flat(text)
     text = re.sub(r"\s{2,}", lambda gap: "\n" if "\n" in gap[0] else " ", text)  # two thousand empty lines took most of a second
     return bool(SLURS.search(text) or AIMED.search(_NICE.sub(" ", text)))
 
@@ -68,10 +119,10 @@ def without_addresses(answer: str, known: str = "") -> str:
 
 def without_gossip(answer: str, owner: str, known: str) -> str:
     """The answer without sentences that claim something of the owner. When the name stands in what she read, it is a namesake, such as the one with the prize."""
-    whom = re.escape(owner)
-    if re.search(rf"\b{whom}\b", known, re.I):
+    whom = whole(owner)
+    if re.search(whom, known, re.I):
         return answer
-    claims = re.compile(rf"\b{whom}(?:'s|’s)? (?!and\b|or\b|to\b)\w+|\b(?:about|for|with|told) {whom}\b.*\b(?:he|she|they)\b", re.I)
+    claims = re.compile(rf"{whom}(?:'s|’s)? (?!and\b|or\b|to\b)\w+|\b(?:about|for|with|told) {whom}\b.*\b(?:he|she|they)\b", re.I)
     lines = [" ".join(each for each in re.split(r"(?<=[.!?…])\s+", line) if not claims.search(each)) for line in answer.split("\n")]
     return "\n".join(line for line, was in zip(lines, answer.split("\n")) if line or not was).strip()
 
@@ -80,4 +131,5 @@ def name(shown: object) -> str:
     """How somebody calls themselves, so that it can be nothing but a name: no link, no signs, no new line."""
     shown = re.sub(r"\[([^\[\]]*)\]\([^()]*\)", r"\1", str(shown))  # of a link only its words
     plain = re.sub(r"https?://\S*|[\[\]<>`*|~\\]", "", " ".join(str(shown).split()))
+    plain = re.sub("[\u202a-\u202e\u2066-\u2069\u200b\u3164\u115f\u1160\u2800]", "", plain)  # signs that nobody sees, and that turn the line round
     return re.sub(r"@(?=everyone|here)", "", plain).strip()[:40].strip() or "friend"

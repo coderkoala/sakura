@@ -117,7 +117,7 @@ class Holes(Gathering):
         if why := play.not_here(text) or (guard.NOT_HERE if guard.is_rude(text) or play.TOUCHY.search(text) or guard.NOT_FUNNY.search(text) else ""):
             return why
         people = {self.bot.settings.owner_name, name, *(each for seen in self.bot.day.seen for each in seen[3].values())}
-        if "<@" in text or bingo.KIN.search(re.sub(r"\byou\b", "we", text, flags=re.I) if whole else text) or any(re.search(rf"\b{re.escape(each)}\b", text, re.I) for each in people if len(each) > 1):
+        if "<@" in text or bingo.KIN.search(re.sub(r"\byou\b", "we", text, flags=re.I) if whole else text) or guard.names_one(text, people):
             return "No people, please: I know what happens in the story, and they do not. 🤫"
         return ""
 

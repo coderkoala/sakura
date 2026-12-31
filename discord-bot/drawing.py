@@ -3,6 +3,8 @@
 import random
 import re
 
+import guard
+
 ASKED = re.compile(r"\W*(?:(?:please|hey|ok|okay|so|and)\W+)*(?:(?:can|could|would|will) you (?:please )?|i want you to )?(?:(?:draw|paint|sketch)(?! (?:(?:a|an|the|any|some|your own)? ?(?:conclusions?|line|lines|blank|breath|lot|lots|bath|name|names|number|card|cards|winner|straws|comparison|parallel|crowd|curtains?|fence|walls?|room|short straw)\b|attention|inspiration|up|on|near|blood|from|my (?:room|house|walls?|nails|kitchen|fence|own)\b))(?: (?:me|us)(?= \w))?"
                    r"|(?:make|create|generate)(?: me| us)?(?= (?:a|an|some|another) (?:\w+ )?(?:picture|image|drawing|painting|sketch|portrait)s?\b)) (?P<what>.{2,400}?)[\s.!?]*", re.I | re.S)
 _FRAME = re.compile(r"^(?:a|an|the|some|another)? ?(?:\w+ )?(?:picture|image|drawing|painting|sketch|photo)s? (?:of|with|where|showing) ", re.I)
@@ -71,7 +73,7 @@ def judged(words: str, answer: str) -> str:
     """The same for a person that only somebody who has read the newspapers knows. Without an answer, what looks like a name is not drawn."""
     if "REAL" in answer.upper():
         return _with_offer(random.choice(NO_PERSON))
-    return "" if "FINE" in answer.upper() or not NAMED.search(words) else _with_offer(NOT_SURE)
+    return "" if "FINE" in answer.upper() or not NAMED.search(guard.flat(words)) else _with_offer(NOT_SURE)
 
 
 def trouble(reason: str) -> str:

@@ -53,7 +53,7 @@ NO_YES = "I heard no yes, so I leave it."
 STILL_MEANT = 600  # seconds in which "move it to seven" means the reminder that was just spoken of
 A_FRIEND_HAS = 5  # reminders that can wait for one person who did not set them
 SAYS_NO = "{who} wants no pings that others set, so I leave them in peace. Write to them yourself. 🌸"
-TAG_THEM = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?remind (?!me\b|us\b|my\b|the\b|a\b|everybody\b|everyone\b|all\b|him\b|her\b|them\b)(?P<who>[\w.-]{2,32}) (?P<rest>.+)", re.I | re.S)
+TAG_THEM = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?remind (?!me\b|us\b|my\b|the\b|a\b|everybody\b|everyone\b|all\b|him\b|her\b|them\b)(?P<who>[\w.\u0300-\u036f\u0900-\u0963\u200d-]{2,32}) (?P<rest>.+)", re.I | re.S)
 
 
 def named_so(what: str, some: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -374,7 +374,7 @@ def from_a_friend(text: str, now: datetime) -> str:
         return ""
     if _TIMER.fullmatch(text.strip()) and wish(text):
         return "me"
-    found = re.match(r"\W*(?:please )?(?:(?:can|could|will|would) (?:you|u) )?(?:please )?remind (me|us|<@!?\d+>|[\w.-]{2,32})(?=[\s,])[, ]*(.+)", text, re.I | re.S)
+    found = re.match(r"\W*(?:please )?(?:(?:can|could|will|would) (?:you|u) )?(?:please )?remind (me|us|<@!?\d+>|[\w.\u0300-\u036f\u0900-\u0963\u200d-]{2,32})(?=[\s,])[, ]*(.+)", text, re.I | re.S)
     if not found or re.match(r"(?:what|who|whom|how|why|which|whether|if)\b", found[2], re.I):
         return ""
     return found[1].lower().replace("us", "me") if re.match(r"(?:to|that)\b", found[2], re.I) or understood(found[2].strip(" .!?,"), now) else ""

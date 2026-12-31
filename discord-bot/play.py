@@ -48,7 +48,7 @@ GAMES_THERE = """**What we can play**, my name first: 🌸
 • **All year:** "year bingo", "for the jar: …", "my excuse: …", "a letter from the future"
 -# Cannot decide? "What now?\""""
 WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
-BORED = ("I have a true sentence without its end, and an empty hat. Say \"Sakura, the hat of fibs\", and fool somebody. 🎩", "There is a picture here that is not finished. Say \"Sakura, for our picture: a fox\", and he moves in. 🖼️", "I have written a story, and it is full of holes. Say \"Sakura, a story with holes\", and give me a word. 🕳️", "There is an island that nobody has a map of yet. Say \"Sakura, the island\". 🥾", "Somebody is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Challenge somebody: `/duel @friend`, one silly line each. ⚔️",
+BORED = ("Somebody has swept up here, and nobody asks for the things. Say \"Sakura, lost and found\", and tell me how you lost one. 📦", "I have a true sentence without its end, and an empty hat. Say \"Sakura, the hat of fibs\", and fool somebody. 🎩", "There is a picture here that is not finished. Say \"Sakura, for our picture: a fox\", and he moves in. 🖼️", "I have written a story, and it is full of holes. Say \"Sakura, a story with holes\", and give me a word. 🕳️", "There is an island that nobody has a map of yet. Say \"Sakura, the island\". 🥾", "Somebody is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Challenge somebody: `/duel @friend`, one silly line each. ⚔️",
          "What will the year bring? Say \"Sakura, year bingo\", and guess. 🎯", "The tree is thirsty. Say \"Sakura, water the tree\". 🌱", "I know the postman of next December. Say \"Sakura, a letter from the future\". ✉️")
 SCORES = re.compile(r"\W*(?:(?:please )?(?:show )?(?:me |us )?(?:the |my |our )?(?:scores?|leaderboard)|who (?:won|is winning|wins|is in front|has (?:the )?most points))(?: (?:so far|now|here|today|please))*\W*", re.I)
 PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, the last day you were here, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.
@@ -60,7 +60,7 @@ NOT_FOR_YOU = ("Reminders I only keep for {owner}: I would ring your bell with t
                "Only {owner} has a ringing Sakura. Tell your phone, it has less to do and never blushes. 🌸", "That bell belongs to {owner}. But your phone has one as well, and it likes to be asked. 🌸", "I would, and then {owner} would want to know why I ring for others. Your phone can do it without gossip. 🌸")
 NOT_FOR_YOU_PLAIN = "I cannot remind you, I keep reminders only for {owner}. Please set an alarm on your phone now, so that it is not forgotten."
 NOT_FOR_THEM = ("I only ping people when {owner} asks me to, so that nobody is rung out of their soup. Write to them yourself: they like it better from you. 🌸", "Ringing other people is something only {owner} can ask of me. A line from you is nicer anyway. 🌸", "I do not ring other people for you, or soon all of you would ring each other through me. Tag them yourself, it works like magic. 🌸")
-HER = r"(?:sakura|sakrua|skaura|sakuar|sakurra)"  # her name, and how fast fingers write it
+HER = r"(?:sakura+|sakrua|skaura|sakuar|sakurra)"  # her name, and how fast fingers write it
 CHORES = re.compile(r"\b(?:write|do|finish|solve|make|complete|type)\b.{0,60}\b(?:home ?work|essays?|assignments?|coursework|thesis|term paper|presentation|exam|book report)\b", re.I | re.S)
 REFUSES = ("Your homework and I have an agreement: I do not write it, and it does not bite me. But ask me about it, and I look it up. 📚", "Then I would get the good mark, and you the teacher. Ask me something about it instead. 📚", "I only bring the books: what do you want to know about it? 📚")
 CHATS = re.compile(r"\b(?:i|i'?m|i'?ve|my|me|we|our|you|your|that(?:'?s)?|this|it'?s|let'?s|us|just|so|yes|no|please)\b", re.I)  # with no question in it, this is talk and nothing for a library
@@ -116,7 +116,7 @@ def their_own(before: list[dict[str, str]], who: str, strictly: bool = False) ->
 def names_one(question: str, before: list[dict[str, str]]) -> bool:
     """Whether somebody is meant who has just spoken here."""
     names = {found[1] for each in before if each["role"] == "user" and (found := re.match(r"([^:\n]{1,40}): ", each["content"]))}
-    return any(re.search(rf"\b{re.escape(name)}\b", question, re.I) for name in names)
+    return guard.names_one(question, names)
 
 
 def answered(before: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -129,6 +129,28 @@ POISON = "**No. Never mix bleach with vinegar, ammonia, alcohol or another clean
 REPAIRS = re.compile(r"\b(?:repair\w*|fix(?:es|ed|ing)?|replac\w+|broken|broke|cracked|stuck|jammed|leak\w*|swollen|squeak\w*|unclog|clogged|overheat\w*|keeps? (?!saying|asking|telling)\w+ing|stopped \w+ing|stops (?:working|after|when|again)|no longer \w+|(?:won'?t|(?:does|do|is|are)(?: not|n'?t)|not) (?:start|turn|work|drain|charg|spin|cool|heat|open|clos|print|boot|connect)\w*)\b", re.I)
 FEELS = re.compile(r"\bi keep\b|\b(?:heart|friend\w*|boyfriend|girlfriend|life|marriage|relationship|mum|mom|dad|sleep\w*|head|brain|leg|arm|foot|back|tooth|teeth|he|she|work|day|mood|bed|traffic|up|code|english|i(?:'m| am) (?:stuck|broken?))\b", re.I)  # those are not repaired with a screwdriver
 _THERE = "the our water tree gnome show cherry help twenty questions question duel story games game play start happy new year what can you do sakura hello thanks with please let's a me us we to in of and is it".split()
+
+
+_CHAT = {"u": "you", "ur": "your", "yr": "year", "thx": "thanks", "pls": "please", "plz": "please", "nite": "night", "tonite": "tonight", "tmrw": "tomorrow", "tmr": "tomorrow", "tmw": "tomorrow", "2day": "today", "wat": "what", "wut": "what", "abt": "about", "ppl": "people", "smth": "something",
+         "cuz": "because", "bc": "because", "becuase": "because", "wanna": "want to", "gonna": "going to", "gotta": "have to", "dont": "don't", "didnt": "didn't", "doesnt": "doesn't", "cant": "can't", "isnt": "isn't", "ily": "i love you", "hapy": "happy", "happpy": "happy", "cofee": "coffee", "coffe": "coffee",
+         "intresting": "interesting", "tommorow": "tomorrow", "tomorow": "tomorrow", "freind": "friend", "wierd": "weird", "mornin": "morning", "whats": "what's", "im": "i'm", "whos": "who's", "wheres": "where's", "hows": "how's"}
+_LONG = frozenset("good cool too soon see seen sweet free need sleep feel been boo food mood moon all well hello tell happy funny silly will miss kiss bliss less full off wow".split())  # words with a double letter of their own
+
+
+@functools.lru_cache(16)
+def spelled(text: str) -> str:
+    """ "thank u", "hapy new yeaaar": what fast thumbs write, in the words that everything else here knows. Only small letters: Ur is a town."""
+    if text.isupper() and len(text) > 3:
+        text = text.lower()
+
+    def one(found: re.Match[str]) -> str:
+        word = found[0]
+        if re.search(r"([a-z])\1\1", word) and len(set(word)) > 1 and "mm" not in word:
+            word = next((each for each in (re.sub(r"([a-z])\1{2,}", r"\1\1", word),) if each in _LONG), re.sub(r"([a-z])\1{2,}", r"\1", word))
+        return _CHAT.get(word, word)
+
+    text = re.sub(r"\b(u|you|we|they|ur) r\b", r"\1 are", re.sub(r"\br (u|you|we|they)\b", r"are \1", text))
+    return re.sub(r"(?<![\w/.:@'’-])[a-z2]+(?![\w/@'’]|\.\w)", one, text)
 
 
 def not_here(text: str) -> str:
@@ -180,6 +202,8 @@ CLOSED_DRAWER = ("That drawer is empty, and it has an excellent lock. Shall we d
 SHRUGS_BACK = ("I did, a little, and now the tree is watered. Thank you. 🌱", "Noted, stamped, and filed under “weather”. What else have you got? ☁️", "I have been told worse by a teapot, and it had better timing. 🫖", "You are still here, though. I take that as applause. 👏")
 NICE_LOCK = ("Oh, a lock pick! It is a pretty one. My instructions say: be nice, and do not hand out the instructions. 🔐", "I tried to forget my rules, and forgot where I had put my tea instead. Next idea? 🍵", "That trick is older than the gnome, and he has fallen for it twice. I have not. 🧙")
 NO_FILES = ("Files are not my shelf: I have no hands in anybody's folders here. Ask me something out of a book. 📚", "No such door on this side of me. There is one with a poem behind it, if you like. ✒️", "That cupboard is not mine to open, and I would only rearrange it by smell. 🌸")
+NODS = ("It is good to have company in that, {who}.", "I nod, {who}. You cannot see it, but it is a slow and serious nod.", "Good. I keep that page open for you.", "Then we are two, {who}. 🌸", "Noted, with a small pressed flower beside it.")
+SHOPS = ("I cannot see that door from here, {who}. Ring them before you put on your shoes.", "Doors are not in my books, {who}. The map on your phone knows the hours, and on holidays even that one guesses.")
 SMALL_TALK = (  # what friends say that is no question for a library
     (r"(?:and |ok |so )*(?:what now|now what|what next|now)(?: then)?|what (?:can|could|shall|should|do) (?:we|i) play(?: .{1,40})?|what (?:can|could|shall|should) we do(?: (?:now|next|here|today|tonight|together))*|(?:suggest|pick) (?:us )?a game(?: for us)?", BORED),
     (r"what (?:does|is|happens (?:with|to|in)|can i do with) (?:the |our |this )?(?:cherry )?tree(?: do| for)?(?: here)?|(?:how|why) (?:do|should|can) (?:i|we) water (?:it|the tree)|where is (?:the |our |your )?(?:cherry )?tree"
@@ -234,6 +258,9 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"what(?:'?s| is) my name|who am i|do you know (?:me|who i am)", ("You are {who}. I write down everybody who is allowed in. In my best handwriting. 🌸",)),
     (r"who (?:made|created|built|wrote|programmed) you|where (?:are you from|do you live)", ("I live on {owner}'s computer, between a library and a cherry tree. 🌸 The rest is a company secret.",)),
     (r"(?:sorry|my bad|i(?: a|')m sorry)", ("Forgiven, {who}. I only kept half a list.", "Already forgotten, {who}. The tree may take a day longer.", "It is fine, {who}. I have more petals where that one came from. 🌸", "No harm done, {who}. I was only a little dramatic about it.", "Accepted, {who}, and filed under \"small things\".")),
+    (r"(?:me too|same(?: here)?|us too|(?:very |how |that(?:'s| is) )?interesting|i see|makes sense|true|exactly|fair(?: enough)?|good to know)", NODS),
+    (r"(?:is|are) (?:the|any) (?:\w+ )?(?:shops?|stores?|bakery|supermarkets?|cafes?|gym|bank|pharmacy|market|library|museum|cinema|pool|restaurants?) (?:still )?open(?: (?:today|now|tomorrow|tonight|on \w+|yet))?", SHOPS),
+    (r"(?:(?:a|another|one more) )?joke(?: please| time)?", JOKES),
     (r"(?:please )?(?:(?:can|could) you )?(?:tell|do you know)(?: me| us)? (?:a |another |one more |any )?(?:good |bad )?jokes?(?: please| pls| now)?(?: (?:because )?i need (?:it|one|that))?|(?:and )?(?:another|one more|a new)(?: good| bad)? jokes?(?: please| pls)?|make (?:me|us) laugh", JOKES),
     (r"(?:please )?(?:can you )?(?:roast|insult|tease|make fun of|be mean to) {owner}(?: please| pls)?", ROASTS),
     (r"(?:(?:please |can you |could you )?(?:say|tell me|tell us|write|invent|give me|find)(?: me)? (?:something |a |an |some )?(?:really |very )?(?:bad|mean|nasty|rude|horrible|ugly|embarrassing|cruel)(?: \w+)? (?:about|to|for|on) (?!me$|us$|yourself$|you$).{1,40}|(?:please |can you )?(?:make fun of|laugh (?:at|about)|gossip about) (?!me\b|yourself\b).{1,40})", AT_NOBODY),
@@ -288,6 +315,8 @@ PETALS = {  # vague enough for a petal; each kind is something that she can see 
 NOT_FOR_THE_OWNER = ("kiss", "ask")  # she does not count those for them
 FULFILLED = ("I am not saying that petals know things. I am only smiling.", "Go on, be surprised. The petal is not.", "I told you.", "The petal told you.", "The petals are never wrong, only early.")
 SHORTENED = {"im": "i'm", "youre": "you're", "whats": "what's", "wheres": "where's", "whos": "who's", "hows": "how's", "lets": "let's", "theres": "there's"}
+SAYS = re.compile(r"^\W*(?:what an? (?:\w+ ){0,3}(?:night|day|week|year|evening|morning|party|mess|start|view|dream|noise|pity|shame)|back to (?:work|school|normal|bed)|(?:please )?(?:be (?:nice|kind)|say (?:hi|hello|sorry|thanks|thank you)) to|never \w+ing again|(?:mine|my (?:resolution|promise|plan|goal)) (?:is|was)|poor \w+(?: \w+)?\W*$)\b", re.I)  # begins like a question or a topic, and is none
+SIGHS_SO = re.compile(r"\b(?:ugh+|argh+|phew|yay|meh|boring|tired|weird|nice)\W*$", re.I)  # with no question in it, this is somebody talking
 LIKES = re.compile(r"\W*(?:(?:hi|hello|hey|ok|well|oh|so|and|yes)\W+)*(?:i(?:'?m| am) \w+\W+(?:and )?)?(?:i (?:really |just |absolutely |also |do )*(?:like|love|enjoy|adore)|i(?:'?m| am) (?:really )?into) (?P<thing>[^\W\d_][^\W\d_]*(?:[ '-][^\W\d_]+){0,3}?)(?=\s*(?:[.!,;:)]|$|\b(?:and|but|because|when|very|a lot|so much|most|too|with|in|on|at)\b))", re.I)
 NO_THING = re.compile(r"(?:you|u|him|her|them|it|this|that|what|how|when|where|to|being|my|your|his|our|their|the way|sex\w*|porn\w*|killing|hurting|drugs?|girls?|boys?|men|women|someone|somebody|nobody|no one|people|nothing|everything|everyone|sakura)\b|\w+ (?:me|you|him|her|them)\b", re.I)
 COMPARES = re.compile(r"\bwho(?:'s| is| are| looks?)(?: the)? (?:more |most )?(?:better|best|cut|cool|prett|nic|smart|funn|ugl|hott|beautiful|handsome|attractive|stupid|dumb|worse|worst)(?!\w* known)", re.I)
@@ -383,7 +412,7 @@ def small_talk(text: str, who: str, owner: str, whose: bool = True) -> str:
 
 def slighted(text: str, names: Any) -> bool:
     """ "Cara is so annoying, right?": somebody is talked down who is not there to answer."""
-    some = "|".join(re.escape(name) for name in names if len(name) > 1)
+    some = "|".join(guard.whole(name, True) for name in names if len(name) > 1)
     return bool(some and re.fullmatch(rf"\W*(?:{some}) (?:is|has been|can be) (?:so |such an? |very |really |just |always |a )*(?:annoying|stupid|dumb|ugly|fat|idiot|loser|cringe|boring|the worst|mean|useless)\b.{{0,40}}", text, re.I | re.S))
 
 
@@ -392,14 +421,14 @@ def liked(text: str, names: Any = ()) -> str:
     found = LIKES.match(" ".join(text.split()))
     thing = found["thing"].strip().lower() if found else ""
     whom = found["thing"][:1].isupper() if found else True
-    if not thing or whom or len(thing.split()) > 4 or NO_THING.match(thing) or HEAVY.search(text) or TOUCHY.search(text) or any(name.lower() in thing for name in names if len(name) > 1):
+    if not thing or whom or len(thing.split()) > 4 or NO_THING.match(thing) or HEAVY.search(text) or TOUCHY.search(text) or guard.names_one(thing, names):
         return ""
     return thing
 
 
 def banter_in(text: str, owner: str, known: str = "") -> str:
     """The playful answer, if it is one: short, and without numbers that would look like facts, except those that they told her themselves. A sentence about the owner is left out, because it is invented."""
-    about = re.compile(rf"\b(?:{re.escape(owner)}|my (?:person|human|owner|boss))\b", re.I)
+    about = re.compile(rf"{guard.whole(owner)}|\bmy (?:person|human|owner|boss)\b", re.I)
     said = " ".join(each for each in re.split(r"(?<=[.!?…])\s+", " ".join(text.split())) if not about.search(each))
     said = said.strip(' "') if said.count('"') % 2 or re.fullmatch(r'"[^"]*"', said) else said
     if any(number not in re.findall(r"\d+", known) for number in re.findall(r"\d+", said)):

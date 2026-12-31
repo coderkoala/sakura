@@ -5,6 +5,8 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import guard
+
 from brain import Kept
 
 WIDE, HIGH, LONGEST = 6, 6, 32  # fields, and letters of a name
@@ -142,7 +144,7 @@ class Island(Kept):
         one = self.at(place)
         if not (field := self.named(place, name)):
             return None
-        meant = len(called) > 1 and re.search(rf"(?<!\w){re.escape(called)}(?!\w)", one["fields"][field]["name"], re.I)
+        meant = guard.names_one(one["fields"][field]["name"], [called])
         if who not in (one["fields"][field]["who"], owner) and not meant:
             return False
         self.change(place, fields={**one["fields"], field: {**one["fields"][field], "name": ""}})

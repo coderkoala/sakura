@@ -147,17 +147,17 @@ class Cards:
         tagged = [each for each in dict.fromkeys(bingo.people_in(text)) if each != self.bot.user.id]
         known = {name for each in self.bot.day.seen for name in each[3].values()} | {self.bot.settings.owner_name}
         mine = guard.name(who.display_name)
-        if why := bingo.why_not(re.sub(rf"(?<!\w){re.escape(mine)}(?!\w)", "Sakura", text, flags=re.I), known - {mine}) or kept.room(place, who.id, text):
+        if why := bingo.why_not(re.sub(guard.whole(mine, True), "Sakura", text, flags=re.I), known - {mine}) or kept.room(place, who.id, text):
             return why, None
-        about = tagged[0] if tagged else who.id if re.search(r"\b(?:i|i'?ll|my|me)\b", text, re.I) or len(mine) > 1 and re.search(rf"(?<!\w){re.escape(mine)}(?!\w)", text, re.I) else 0
+        about = tagged[0] if tagged else who.id if re.search(r"\b(?:i|i'?ll|my|me)\b", text, re.I) or guard.names_one(text, [mine]) else 0
         if about and not self.bot.allowlist.allows(about):
             return "They do not play with us, so I leave them out of it. 🌸", None
         if about not in (0, who.id) and any(each["asks"] and each["who"] == who.id for each in kept.at(place)["guesses"].values()):
             return "One question at a time: I am still waiting for the yes to your last one. 🌸", None
-        if why := await self.judged(who.id, re.sub(rf"<@!?\d+>|\bSakura\b|\bBertil\b|(?<!\w){re.escape(mine)}(?!\w)", "somebody", text, flags=re.I)):
+        if why := await self.judged(who.id, re.sub(rf"<@!?\d+>|\bSakura\b|\bBertil\b|{guard.whole(mine, True)}", "somebody", text, flags=re.I)):
             return why, None
         if about == who.id and not tagged:
-            text = re.sub(r"\b(?:I'?ll|I will)\b", f"{mine} will", text) if re.match(r"I'?ll\b|I will\b", text) else text if mine.lower() in text.lower() else f"{mine}: {text}"
+            text = re.sub(r"\b(?:I'?ll|I will)\b", f"{mine} will", text) if re.match(r"I'?ll\b|I will\b", text) else text if guard.names_one(text, [mine]) else f"{mine}: {text}"
         if why := kept.room(place, who.id, text):  # they may have sent two while the first was read
             return why, None
         which = kept.guess(place, who.id, discord.utils.escape_markdown(text), about, time.time())
