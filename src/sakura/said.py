@@ -1709,8 +1709,29 @@ WEIGHS = re.compile(r"\b(?P<n>\d+(?:\.\d+)?|half a|one|a) ?(?P<unit>kg|kilos?|ki
 PRINTED = re.compile(r"\W*i(?:'ve| have)?(?: just| now)? (?:3d[- ])?printed (?:the |my |an? |out )?(?P<what>[\w][\w .-]{1,60}?)(?=[,.;!?]|\s*$| (?:and|but|today|yesterday|now|in|with|it|on)\b)", re.I)
 
 
+PAID_FOR_IT = re.compile(r"\bfor (?:rs\.? ?|npr ?)?(?P<n>\d[\d,]*)(?: ?(?:rupees|npr|rs))?\W*$", re.I)
+USED_GRAMS = re.compile(r"\b(?:printed|took|used(?: up)?|needed)\b.*?\b(?P<n>\d+(?:\.\d+)?) ?(?:g|grams?)\b", re.I)
+
+
+def computer_named(heard: str, args: dict[str, Any], computer: str) -> str:
+    """The model knows what this computer is called, and wrote "on Workhorse's printer" into a note, as if that were somebody."""
+    if len(computer) < 3 or computer.lower() == "localhost" or re.search(rf"\b{re.escape(computer)}\b", heard, re.I) or not re.search(rf"\b{re.escape(computer)}\b", " ".join(str(each) for each in args.values()), re.I):
+        return ""
+    return f"{computer} is only the name of this computer, and no person. The user did not mention it: leave it out"
+
+
 def filament_meant(text: str, parts: list[str]) -> str:
     """A spool that came is kept in grams, and a print is taken off it. A model only counted how many brackets fit on it."""
+    if (came := HAS_NOW.fullmatch(text)) and (kind := A_SPOOL.search(text)) and (paid := PAID_FOR_IT.search(text)) and re.search(r"\bbought\b", text, re.I) and re.search(r"\b(?:spools?|rolls?)\b", text, re.I):
+        weight = WEIGHS.search(text)
+        grams = ({"half a": 0.5, "one": 1.0, "a": 1.0}.get(weight["n"].lower()) or float(weight["n"])) * (1000 if weight["unit"].lower().startswith("k") else 1) if weight else 1000
+        many = {"two": 2, "three": 3, "four": 4, "five": 5}.get((came["many"] or "").lower()) or (int(came["many"]) if (came["many"] or "").isdigit() else 1)
+        return (f"Sakura: the user bought filament. Keep both things, with two calls: first records.stock_in what=[\"{grams * many:g} g {kind['what']} filament\"], and then money.spent amount={paid['n'].replace(',', '')} what='{kind['what']} filament'. Do not offer it: call them."
+                + ("" if weight else " No weight was said, so 1 kg a spool is taken: say that in one short sentence, so that they can correct it."))
+    if (used := USED_GRAMS.search(text)) and (kind := A_SPOOL.search(text)) and "?" not in text:
+        fits = [each for each in parts if re.match(r"g .*filament$", each, re.I) and set(kind["what"].lower().split()) <= set(each.lower().split())]
+        if len(fits) == 1:
+            return f"Sakura: the user tells how much filament a print took. Take it off now with records.stock_out, what=[\"{used['n']} {fits[0]}\"]. Do not offer it: call it. A record of the print itself is not asked for."
     if (came := HAS_NOW.fullmatch(text)) and (kind := A_SPOOL.search(text)) and (weight := WEIGHS.search(text)) and not re.search(r"\b(?:print(?:ed|s)?|used|left|need|ordered)\b", text, re.I):
         many = {"two": 2, "three": 3, "four": 4, "five": 5}.get((came["many"] or "").lower()) or (int(came["many"]) if (came["many"] or "").isdigit() else 1)
         if re.match(r"\W*\S+(?: \S+){0,2} \d+(?:\.\d+)? ?(?:kg|g)\b", text, re.I):

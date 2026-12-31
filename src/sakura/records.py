@@ -1041,7 +1041,7 @@ def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
     fields = _by_name(kind, fields)
     if isinstance(steps := fields.get("steps"), str) and not re.search(r"[\n;]", steps):
         fields["steps"] = [each for each in re.split(r",\s*(?:and\s+)?|\s+and\s+", steps) if each.strip()]
-    more = [f"{name.replace('_', ' ')}: {value}" for name in list(fields) if name not in known and (value := fields.pop(name)) not in (None, "", []) and not ((args.get("due") or args.get("every")) and _ONCE_MORE.fullmatch(name.lower()))]
+    more = [f"{name.replace('_', ' ')}: {', '.join(map(str, value)) if isinstance(value, list) else value}" for name in list(fields) if name not in known and (value := fields.pop(name)) not in (None, "", []) and not ((args.get("due") or args.get("every")) and _ONCE_MORE.fullmatch(name.lower()))]
     args = {**args, **({"due": _this_time(args["due"])} if args.get("due") else {})}
     if kind.id == "trip" and (until := _this_time(fields.get("until"))) != fields.get("until"):
         fields.update({"until": until, "from": _this_time(fields.get("from"), until)})

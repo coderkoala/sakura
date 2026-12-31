@@ -307,6 +307,8 @@ class HotkeySession:
         output = outcome.output or {}
         if not outcome.ok or "note" in output or "also_set" in output or MORE_TO_DO.search(text):
             return None
+        if record["capability_id"] == "records.stock_in" and re.search(r"\bfor (?:rs\.? ?|npr ?)?\d", text, re.I):  # what it cost is still to be written down
+            return None
         if record["capability_id"] == "records.add" and ALREADY.search(text):  # the record is made, and what was done with it is still to be written down
             return None
         if record["capability_id"].partition(".")[0] in GOES_ON or any(step.get("status") == "succeeded" and self.app.registry.has(step.get("capability_id") or "") and self.app.registry.get(step["capability_id"]).changes for step in steps):

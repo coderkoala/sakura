@@ -46,6 +46,7 @@ SLEPT = Pattern(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much 
 PACKING = Pattern(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything"
                   r"|what is (?:still )?(?:missing|not packed)(?: yet)?(?: (?:in|from) (?:my|the) (?:bag|suitcase|backpack|luggage)| (?:on|from) (?:my|the) packing list)|how far (?:am i|are we) with (?:the |my |our )?packing(?: list)?|what have(?:n't i| not i| i not) packed(?: yet)?")
 # not "what am i low on", which may be about sleep or money
+FILAMENT_LEFT = Pattern(r"how much (?P<what>(?:[a-z]+ ){0,2}(?:pla|petg|abs|asa|tpu|nylon)|filament)(?: filament)? (?:is|do i have|have i got)(?: still)?(?: left)?")
 LOW_PARTS = Pattern(r"(?:what|which) (?:parts|components|supplies)(?: am i| are| is)? (?:running |getting )?(?:low|out|short)(?: on| of)?|(?:what|which) parts (?:do i need|have i|should i)(?: to)? (?:buy|order|reorder)(?: again)?|am i (?:running )?(?:low on|out of) (?:any )?parts")
 BUY = Pattern(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
 NEXT = Pattern(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
@@ -740,6 +741,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("repos.look", {"words": match["what"] or match["what2"]}, _used(match["what"] or match["what2"]))
     if TODOS.fullmatch(plain):
         return Everyday("repos.look", {"words": "TODO, FIXME, XXX"})
+    if match := FILAMENT_LEFT.fullmatch(plain):
+        return Everyday("records.list", {"kind": "part"}, _filament_left(match["what"]))
     if match := FASTER.fullmatch(plain):
         return Everyday("records.list", {"kind": "benchmark"}, _faster(match["sport"] or match["sport2"] or ""))
     if match := PAGE.fullmatch(plain):
@@ -825,6 +828,15 @@ def _packing(output: dict[str, Any]) -> str | None:
 def _of_all(item: dict[str, Any]) -> str:
     left, whole = len(item["steps_left"]), len(item["fields"].get("steps") or [])
     return f"{left} of {whole} left" if left < whole else "nothing is packed yet"
+
+
+def _filament_left(what: str) -> Callable[[dict[str, Any]], str | None]:
+    def said(output: dict[str, Any]) -> str | None:
+        wanted = set() if what == "filament" else set(what.split())
+        found = [each for each in output["items"] if (title := each["title"].lower()).startswith("g ") and title.endswith("filament") and wanted <= set(title.split())]
+        return "\n".join(f"{each['title'][2:]}: {each['count']:g} g left." for each in found) or None
+
+    return said
 
 
 def _low_parts(output: dict[str, Any]) -> str | None:

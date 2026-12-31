@@ -17,7 +17,7 @@ from sakura.history import about_lines
 from sakura.everyday import meant
 from sakura.hotkey import ALREADY
 from sakura.instant import answer_now, longhand
-from sakura.said import done_meant, filament_meant, finished_meant, number_unsaid, offered_before, person_meant, slow_meant, span_meant, workout_meant, project_meant, redraft_meant, took_meant
+from sakura.said import computer_named, done_meant, filament_meant, finished_meant, number_unsaid, offered_before, person_meant, slow_meant, span_meant, workout_meant, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
 from sakura.workshop import amount
 from support import make_app
@@ -224,6 +224,24 @@ class PlanStepTests(unittest.TestCase):
         for text in ("remind me tmrw at 9 to call mina", "add mlik to the shoping list", "tell mina that u come tmrw", "spent 450 lunch"):
             self.assertIsNone(answer_now(self.app, text), text)
         self.assertEqual([longhand(each) for each in ("wat's in ur bag", "note: call u", "u.txt", "the sun sat")], ["wat's in your bag", "note: call u", "u.txt", "the sun sat"])
+
+    def test_a_spool_that_was_bought_is_money_and_stock(self):
+        said = filament_meant("I bought a spool of black PETG for 2400", [])
+        self.assertIn("and then money.spent amount=2400 what='black PETG filament'", said)
+        self.assertIn('what=["1000 g black PETG filament"]', said)
+        self.assertIn("No weight was said", said)
+        self.assertNotIn("No weight", filament_meant("I bought two spools of PLA, 750 g each, for 3,000", []))
+        there = ["g black PETG filament", "g PLA filament", "ESP32 boards"]
+        self.assertIn('records.stock_out, what=["34 g black PETG filament"]', filament_meant("I printed a phone stand, it took 34 grams of the PETG", there))
+        self.assertEqual(filament_meant("I bought a shirt for 2400", there), "")
+        asked = meant("How much PETG is left?", date.today())
+        self.assertEqual(asked.say({"items": [{"title": each, "count": 966} for each in there]}), "black PETG filament: 966 g left.")
+        self.assertIsNone(asked.say({"items": []}))
+
+    def test_the_name_of_the_computer_is_nobody(self):
+        self.assertIn("leave it out", computer_named("remember that for PETG", {"content": "80 degrees on Workhorse's printer"}, "Workhorse"))
+        for heard, content, name in (("Workhorse is slow", "Workhorse is slow", "Workhorse"), ("x", "80 degrees", "Workhorse"), ("x", "a pc", "pc")):
+            self.assertEqual(computer_named(heard, {"content": content}, name), "", content)
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")
