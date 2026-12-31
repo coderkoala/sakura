@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Food for somebody with an allergy: Sakura no longer calls a dish "almost always nut-free". She names what is safe by itself, says where nuts, milk, egg, wheat or fish hide, and looks up what you noted about the guest.
+- "I just called my grandmother, she wants pictures of the garden" keeps the call and the wish.
 - "How long does bracket.gcode take, and what does it cost?" is read from what the slicer wrote into the file: time, grams, metres, temperatures, retraction.
 - Python, YAML and other plain files are read with their indentation. Before, Sakura saw a configuration without it and took it for broken. A password such as `WEBPASSWORD: ...` in one is masked.
 - The resistor of an LED is worked out and not guessed, with 3.3 volts for the pins of a Raspberry Pi.

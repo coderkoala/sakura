@@ -45,6 +45,7 @@ from .db import Database, utc_now
 from . import knowledge
 from .executor import ExecutionResult, Executor
 from .instant_caps import named
+from .kitchen import guests
 from .feeds import FEEDS, feed_for, is_on, weather_elsewhere
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
@@ -54,7 +55,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import back_meant, date_meant, led_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
+from .said import A_MEAL, allergy_meant, back_meant, date_meant, led_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -702,6 +703,8 @@ class Planner:
         today, here, context = now.astimezone().date(), Path(os.getcwd()), self.executor.context()
         records = getattr(context, "records", None) if allows("records.edit") else None
         undoing = getattr(context, "undo_store", None) if allows("undo.last") else None
+        before = "\n".join(str(row["content"]) for row in messages[-8:] if row["role"] == "user")
+        names = re.findall(r"\b[A-Z][a-z]{2,}\b", text)[:4] if A_MEAL.search(text) and records is not None and allows("contacts.card") else []
         papers = reread(earlier)
         if not earlier and MINE.search(text) and allows("files.read") and (fits := named([each for each in knowledge.query_terms(text) if len(each) >= 4], 3)):
             papers = "Sakura: these files of the user have a fitting name. When neither the records nor this conversation has the answer, read the one that fits.\n" + fence_untrusted("file_names", "\n".join(fits))
@@ -713,11 +716,13 @@ class Planner:
             date_meant(text, today) if records is not None else "",
             letter_meant(text) if allows("drafts.write") else "",
             project_meant(text, [each["title"] for each in records.list("build")]) if records is not None else "",
+            allergy_meant(text, before, [note for each in (guests(context, names, []) if names else []) for note in each["notes"]]),
+            spoke_meant(text) if allows("contacts.edit") else "",
             quiz_meant(text),
             led_meant(text),
             the_day_meant(text, today),
             papers,
-            pronoun_unsaid(text, "\n".join(str(row["content"]) for row in messages[-8:] if row["role"] == "user")),
+            pronoun_unsaid(text, before),
         )))
 
     def _ask_impl(

@@ -32,6 +32,7 @@ from .alarm import AGAIN
 from .away import planned_acts
 from .opening import _start
 from .phonebox import _boards, board, list_meant
+from .said import KIN_WORDS
 from .records import KINDS, RecordError, _by_name, clean_fields, line, parse_day
 from .verify import VerificationResult
 
@@ -785,7 +786,7 @@ def _spoke_on(value: str) -> str:
     return day.isoformat()
 
 
-KIN = re.compile(r"(?:(?:grand|step)?(?:mother|father|son|daughter)|mum|mom|dad|ma|baba|aama|parents|sister|brother|wife|husband|partner|girlfriend|boyfriend|aunt|uncle|cousin|niece|nephew|grandma|grandpa|(?:mother|father|sister|brother)-in-law)", re.I)
+KIN = re.compile(KIN_WORDS, re.I)
 
 
 def who_is(said: str) -> str:

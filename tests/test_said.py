@@ -451,6 +451,25 @@ class UndoTests(unittest.TestCase):
         for text in ("When is my exam on January 15?", "I have a blood test on Friday", "I have an exam", "The test is failing since Friday", "My exam was on Friday", "I have to hand in the essay"):
             self.assertEqual(said.date_meant(text, today), "", text)
 
+    def test_food_for_somebody_with_an_allergy(self):
+        told = "Asha wrote: Bring dessert. Oh and Rohan is allergic to nuts."
+        found = said.allergy_meant("What dessert can I bring that is safe for Rohan?", told, [])
+        self.assertIn("gulab jamun", found)
+        self.assertIn("Never call a dish", found)
+        for asked in ("And what about ice cream?", "Is that one safe?", "how about pesto"):
+            self.assertIn("gulab jamun", said.allergy_meant(asked, told, []), asked)
+        self.assertIn("mayonnaise", said.allergy_meant("What can I cook for Mina?", "", ["Mina is allergic to eggs"]))
+        for text, before in (("What dessert can I bring?", "Dinner on Saturday"), ("Write to Asha that I am coming", told)):
+            self.assertEqual(said.allergy_meant(text, before, []), "", text)
+
+    def test_a_call_with_something_more_is_kept(self):
+        found = said.spoke_meant("I just called my grandmother, she wants pictures of the garden")
+        self.assertIn("who='Grandmother'", found)
+        self.assertIn("she wants pictures of the garden", found)
+        self.assertIn("who='Asha Rai'", said.spoke_meant("I talked to Asha Rai today and I promised to send the book"))
+        for text in ("I called my grandmother", "I called the bank, they were closed", "Did I call my mother, or not?", "I met nobody, it was quiet"):
+            self.assertEqual(said.spoke_meant(text), "", text)
+
     def test_the_resistor_of_an_led_is_worked_out(self):
         self.assertIn("220 ohm gives 14 mA", said.led_meant("Which resistor do I need for a red LED on 5 volts?"))
         self.assertIn("The least is 150 ohm", said.led_meant("Which resistor do I need for a red LED on 5 volts?"))

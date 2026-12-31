@@ -1465,6 +1465,41 @@ NO_EXAM = re.compile(r"\b(?:blood|covid|driving|unit|eye|hearing|pregnancy|test 
 TO_HAND_IN = re.compile(r"\W*(?:(?:i|we) (?:have to|need to|must|should|'ve got to) (?:hand in|submit|turn in|deliver|finish|send in) (?P<what>[^?]+?)|(?P<what2>(?:my|our|the) [^?]{2,60}?) is due) (?:on|by|before|until) [^?]+", re.I)
 
 
+ALLERGIC = re.compile(r"\b(?:allerg(?:ic|y|ies)|c(?:o)?eliac|intoleran(?:t|ce)|anaphyla\w+)\b", re.I)
+A_MEAL = re.compile(r"\b(?:desserts?|cook\w*|eat\w*|dish(?:es)?|recipes?|snacks?|bak(?:e|ed|ing)|food|dinner|lunch|breakfast|cakes?|cookies|biscuits|sweets?|chocolates?|serve|menu|meals?|treats?|order|ice ?creams?|sorbet|kulfi|kheer|momos?|bread|cheese|sauces?|soups?|curry|drinks?)\b|^\W*(?:(?:and|so|ok|okay|then),? )*(?:what|how) about\b|\b(?:is|are|would|will) \w+(?: \w+){0,3} (?:safe|okay|ok|fine)\b", re.I)
+HIDDEN_IN = {  # where it is found without being looked for. None of these is ever "usually free of it"
+    r"\b(?:pea|wal|hazel|cashew ?)?nuts?\b|\b(?:almonds?|cashews?|pistachios?)\b": "nuts are often in kheer, barfi, gulab jamun (pistachio on top), halwa, kulfi, laddu, korma, brownies, pesto, granola, chocolate and ice cream",
+    r"\b(?:milk|dairy|lactose)\b": "milk is often in ghee, butter, bread, biscuits, chocolate, sausages and ready sauces",
+    r"\beggs?\b": "egg is often in cakes, biscuits, mayonnaise, fresh noodles, batter and glazed bread",
+    r"\b(?:gluten|wheat|c(?:o)?eliac)\b": "wheat is often in soy sauce, ready hing (asafoetida), soups, sausages, semolina sweets and beer",
+    r"\b(?:shellfish|shrimps?|prawns?|fish)\b": "fish or shellfish is often in curry pastes, oyster and Worcestershire sauce, kimchi and fried food from shared oil",
+    r"\bsesame\b": "sesame is often in tahini, hummus, til laddu, bread, chutneys and momo sauce",
+}
+
+
+def allergy_meant(text: str, before: str, noted: list[str]) -> str:
+    """Food for somebody with an allergy. A model calls kheer "almost always free of nuts", and that is dangerous."""
+    if not A_MEAL.search(text) or not (about := " ".join(each for each in [*re.split(r"(?<=[.!?\n])\s*", before), *re.split(r"(?<=[.!?\n])\s*", text), *noted] if ALLERGIC.search(each))):
+        return ""
+    known = [each for words, each in HIDDEN_IN.items() if re.search(words, about, re.I)]
+    return ("Sakura: somebody here has an allergy, so this is about safety" + (f" (noted: {'; '.join(noted)[:300]})" if noted else "") + ". Never call a dish usually, mostly or almost always free of it, nor a safe bet, and do not write \"usually safe\" or \"zero risk\" about anything. Ice cream, cake and biscuits that are bought: only when the label says that they are free of it. "
+            + (f"Know that {'; '.join(known)}. Leave these out or name the danger. " if known else "") + "Name first what has nothing hidden in it, such as whole fresh fruit. Anything else only when made at home, with every label read and clean pans; "
+            "not from the open trays of a sweet shop. Say that they ask the person, or the host, how severe it is and what is fine.")
+
+
+KIN_WORDS = r"(?:(?:grand|step)?(?:mother|father|son|daughter)|mum|mom|dad|ma|baba|aama|parents|sister|brother|wife|husband|partner|girlfriend|boyfriend|aunt|uncle|cousin|niece|nephew|grandma|grandpa|(?:mother|father|sister|brother)-in-law)"
+JUST_SPOKE = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:called|phoned|rang|visited|spoke (?:to|with)|talked (?:to|with)|met) (?:my )?(?P<who>{KIN_WORDS}|(?-i:[A-Z][a-z]+(?: [A-Z][a-z]+)?))(?: (?:just now|today|this (?:morning|evening)|tonight))?\s*(?:[,.;:!]|and\b|because\b)\s*(?P<rest>\S.{{3,}})", re.I | re.S)
+
+
+def spoke_meant(text: str) -> str:
+    """ "I just called my grandmother, she wants pictures of the garden": two things to keep, and a model looks for pictures."""
+    if not (found := JUST_SPOKE.fullmatch(text.replace("’", "'"))) or text.rstrip().endswith("?"):
+        return ""
+    who = found["who"][0].upper() + found["who"][1:]
+    return (f"Sakura: the user tells that they were in touch with {who}. Keep it now with contacts.edit, who={who!r}, field=last_spoke, value=today; a relative needs no name and no card before. "
+            f"The rest, {found['rest'].strip()[:200]!r}, is told, not asked: when it is a wish or a promise, write it down too, as a task with records.add. Do not offer it: call it. Do not look for files. Then one or two sentences.")
+
+
 LED_DROPS = {"infrared": 1.3, "red": 2.0, "orange": 2.0, "yellow": 2.1, "green": 2.2, "blue": 3.1, "white": 3.1, "uv": 3.3}  # volts, as the usual 5 mm ones have
 E12 = (1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2)
 _PINS = re.compile(r"\b(?:raspberry(?: pi)?|gpio|esp ?32|esp8266|pico)\b", re.I)
