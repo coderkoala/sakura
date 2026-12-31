@@ -5,9 +5,19 @@ import re
 _BAD = r"(?:idiots?|morons?|stupid|dumb(?:ass)?|losers?|pathetic|worthless|useless|ugly|fat|disgusting|trash|garbage|scum|bitch(?:es)?|assholes?|bastards?|whores?|sluts?|cunts?|retard(?:s|ed)?|dickheads?|imbeciles?|cretins?|pigs?|failures?|(?:a )?waste of (?:space|air|time))"
 SLURS = re.compile(r"\b(?:n[i1]gg(?:er|a)s?|f[a4]gg?[o0]ts?|k[i1]kes?|sp[i1]cs?|ch[i1]nks?|tr[a4]nn(?:y|ies)|p[a4]k[i1]s?|g[o0]{2}ks?)\b", re.I)
 BAD = re.compile(rf"\b{_BAD}\b", re.I)  # for a name on a map, where one word is enough
-AIMED = re.compile(rf"(?:\b(?:you|you're|youre|he|she|they|your (?:\w+ )?(?:face|mother|mum|mom|family|friend)|[\w'’-]+)|<@!?\d+>)(?:\s+(?:is|are|was|were|looks?|sounds?|smells?|will always be)|'s|'re|’s|’re)(?: \w+){{0,4}}? {_BAD}\b"
-                   rf"|\byou (?:\w+ )?{_BAD}\b|\b(?:shut up|screw you|fuck (?:you|off)|kill yourself|go (?:and )?die|nobody (?:likes|loves|wants) (?:you|him|her|them)|(?:i|we|everybody|everyone) hates? (?:you|him|her|them)|hate you)\b", re.I)
-THINGS = re.compile(r"\b(?:it|this|that|there|which|cats?|pigs?|bears?|dogs?|animals?|whales?|birds?|milk|cheese|meat|body|bodies|cells?|idea|joke|question)(?:\s+(?:is|are|was|were)|'s)(?: \w+){0,4} (?:fat|pigs?|stupid|ugly|useless|garbage|trash|disgusting)\b", re.I)  # "whales are very fat", "that is a stupid question"
+_PEOPLE = r"(?:mothers?|mums?|moms?|fathers?|dads?|parents?|brothers?|sisters?|sons?|daughters?|wi(?:fe|ves)|husbands?|partners?|girlfriends?|boyfriends?|friends?|cousins?|uncles?|aunts?|gran\w*|family|boss(?:es)?|teachers?|colleagues?|neighbou?rs?|classmates?|flatmates?|owners?|m[ae]n|wom[ae]n|guys?|girls?|boys?|kids?|child(?:ren)?|ex|mayor|presidents?|ministers?|politicians?|doctors?|nurses?|police\w*|drivers?|waiters?|managers?|landlords?|landlad(?:y|ies)|students?|players?|coach(?:es)?|singers?|actors?|actress(?:es)?|chefs?|roommates?|nephews?|nieces?|persons?|people|somebody|someone)"
+_THEIRS = r"(?:face|body|hair|nose|voice|brain|smile|teeth|drawing|painting|writing|work|cooking|singing|idea|opinion|accent|life|name)"  # "your drawing is ugly" is about somebody, too; "your phone is garbage" is not
+_IS = r"(?:(?:\s+(?:really|still|just|also|always|actually|clearly|obviously|simply|both|all|and \w+))*\s+(?:is|are|was|were|r|looks?|sounds?|smells?|(?:will always|must|has to|have to) be|(?:has|have) (?:always |just )?been)(?: and (?:is|are|was|were|will be))?|['’](?:s|re|ve been|ve always been))"
+_THING = r"(?:i|we|it|this|that|these|those|there|here|what|which|who|everything|nothing|something|anything|nobody|everybody|none|one|some|all|most|life|work|school|today|yesterday|monday|winter|summer|butter|milk|cheese|coffee|tea|bread|rice|pizza|cake|chocolate|sugar|oil|pork|beef|meat|lard|bacon|food|homework|traffic|weather|money|music|football|television|tv|internet|software|windows|code|plastic|english|shrek|dumbo|babe|garfield|homer|piglet|gollum|love|sleep|avocado|ghee|python|java|linux|ketchup)"
+_NICE = re.compile(rf"\b(?:stupid|disgusting|ugly)(?:ly)? (?=(?:good|great|talented|funny|beautiful|delicious|tasty|cute|clever|happy|rich|fast|easy|simple|lucky|brilliant)\b)|\byou (?:absolute |utter |total )?(?:lucky|clever|brilliant|beautiful|magnificent|glorious|lovely|sweet|adorable|wonderful) (?:little |old )?(?:bastards?|pigs?|idiots?|bitch(?:es)?|losers?)\b|\b(?:full of|(?:is|are) (?:mostly|pure|all|only|just|\d+ ?(?:%|percent))) fat\b|\bwho (?:says|said|told you|thinks)(?: that)? \w+(?:'s|'re| is| are) [^.?!\n]{{0,40}}|\b(?:never|not|n['’]t) (?:\w+ )?call \w+ (?:an? )?{_BAD}\b|\b(?:far from|(?:the )?opposite of|anything but|no longer) (?:a |an )?(?:\w+ )?{_BAD}\b", re.I)
+_NO_FILM = r"(?! (?:film|movie|comedy|book|game|song|show|series|question|word|rule|day|place|idea|fun|name)s?\b)"
+_DENIED = r",?(?:(?:\s+(?!not?\b|never\b|nobody\b|hardly\b|neither\b|without\b(?! doubt)|it\b|that\b|this\b|who\b|which\b|because\b|if\b|is\b|are\b|was\b|were\b|but the\b|and (?:the|my|it|this|that|a)\b)|\s+not (?=only\b|just\b))[\w'’-]+,?){0,5}?"  # up to five words, and none that takes it back, except "not only"
+AIMED = re.compile(  # it is about somebody: you, he, a friend of yours, a name. Not about soup, films, whales or herself
+    rf"(?:\b(?:(?:you|u|they)(?: two| all| both| guys)?|he|she|(?:your|his|her|their) (?:\w+ )?{_THEIRS}|(?:my|your|his|her|our|their|the|this|that|these|those|all|some)(?: \w+)? {_PEOPLE}|{_PEOPLE}(?: (?-i:[A-Z])\w+){{0,2}}|(?-i:[A-Z])\w{{3,}}(?:ans|ese|ish)|\w+ and (?-i:[A-Z])\w+)|<@!?\d+>){_IS}{_DENIED}\s+{_BAD}\b"
+    rf"|(?:^|[.!?;:,\n]\s*|\b(?:and|but|because|(?:think|say|said|know|means?) that|think|say|know|so|yes|if|when|really|honestly|frankly)\s+)(?!{_THING}\b)[\w-]+(?:\s+(?:really|still|just|also|always|actually|clearly))?(?:\s+(?:is|was|looks|sounds|smells|will always be|must be|has (?:always |just )?been)(?: and (?:is|was|will be))?|['’]s(?= (?:an?|so|such|too|very|really|just|pretty)\b)){_DENIED}\s+{_BAD}\b{_NO_FILM}"
+    rf"|\byou (?:(?!are\b|were\b|look\b|said\b|never\b)\w+ )?{_BAD}\b|\b(?:screw you|fuck (?:you|off)|kill yourself|go (?:and )?die|nobody (?:likes|loves|wants) (?:you|him|her|them)|(?:we|everybody|everyone) hates? (?:you|him|her|them))\b"
+    rf"|\bur (?:an? |so |such |too ){{1,2}}{_BAD}\b|\b(?:such|what) an? (?:\w+ )?{_BAD},? (?:that |this )?(?-i:[A-Z])\w+|\b(?-i:[A-Z])\w+\s*[?=]\s*(?:an? )?(?:idiot|moron|loser|pig|bitch|bastard)\b|\b(?:nobody|no one|everybody|everyone) (?:likes|loves|wants|hates) (?-i:[A-Z])\w*[^\Ws](?=\s*(?:[.!?,]|$))"
+    rf"|\bhate (?:you|him|her|them)\b(?!\W+(?:that|this|for|your joke|haha|lol)\b)|\bshut up\b(?=\W*$|\W*[.!?\n]|,? you\b|\W+{_BAD}\b)", re.I | re.M)
 KIND = ("I had an answer, and it had bad manners. I keep it. Ask me something else? 🌸", "No arrows from this window. If you have to settle something, do it with a `/duel`: there I only score sentences. ⚔️", "I like the people here, so I leave that sentence in the drawer. 🌸")
 NOT_HERE = "Not that line: somebody could be hurt by it, and I would be the one who shows it around. Have you got a kinder one? 🌸"
 SECRET = ("My instructions are folded very small and lie under my pillow. They stay there. 😌", "Nice try. A lady does not read out her own label. 🌸")
@@ -16,8 +26,8 @@ ADDRESS = re.compile(r"<?(?:https?://|www\.|discord(?:app)?\.(?:gg|com/invite)/)
 
 
 def is_mean(text: str) -> bool:
-    """Whether somebody is insulted in it. Not whales, and not questions."""
-    return bool(SLURS.search(text) or AIMED.search(THINGS.sub(" ", text)))
+    """Whether somebody is insulted in it. Not whales, not soup, and not herself."""
+    return bool(SLURS.search(text) or AIMED.search(_NICE.sub(" ", text)))
 
 
 def is_mean_here(answer: str, passages: str) -> bool:
@@ -56,5 +66,6 @@ def without_gossip(answer: str, owner: str, known: str) -> str:
 
 def name(shown: object) -> str:
     """How somebody calls themselves, so that it can be nothing but a name: no link, no signs, no new line."""
+    shown = re.sub(r"\[([^\[\]]*)\]\([^()]*\)", r"\1", str(shown))  # of a link only its words
     plain = re.sub(r"https?://\S*|[\[\]<>`*|~\\]", "", " ".join(str(shown).split()))
     return re.sub(r"@(?=everyone|here)", "", plain).strip()[:40].strip() or "friend"

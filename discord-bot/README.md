@@ -85,6 +85,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | "Sakura, my excuse: the bus was a swan", "Sakura, the excuse museum" | She hangs your excuse in a museum, up to three a day. A visit shows the newest and two others. A real reason, such as an illness, she does not hang |
 | "Sakura, the island" | An island that a server discovers together. Each of you goes one field a day, sees what is odd there, and gives it a name. "Forget the name Soup Bay" takes one off the map. When the map is whole, another island appears |
 | "Sakura, for the jar: we laughed all evening", "Sakura, open the jar" | A jar of good moments, up to three a day from each of you. She reads one out when you ask, or when you say "what a grey day" (with "vm" aloud). "Take that out of the jar" removes the one she read last |
+| "Sakura, the firsts of the year" | In January she notices who brings a server its first laugh, first complaint, first good night and seven more firsts of the year, when you say it to her. She adds one small line each time ("no more tips" keeps her quiet), and nothing when somebody is sad. The list can be seen all year |
 | "Sakura, draw a fox at night" | For friends: a small picture out of emoji, at once. Real pictures only you can ask for |
 | "Sakura, noughts and crosses" | For two, and you can take days for a move. Each has three signs on the board. With the fourth the oldest falls off, so there is no draw |
 | "Sakura, what are we celebrating today?" | A holiday that she has made up, with its custom and its greeting. Another one each day |
@@ -132,12 +133,13 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move |
 | `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server |
 | `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins |
+| `firsts.json` | for each server the firsts of the year: which one, whose, and on which day. Not what was said | until the year ends |
 | `museum.json` | the excuses, who said them, and the plates | 90 days, at most 24 in a server |
 | `gnome.json` | where the gnome is, the note, who hid, looked and found last, and his name | the note: until he is hidden again, or for two weeks. His name stays |
 | `year.json` | wishes for the new year, and how many things were burned | shown again a year later, then deleted with the next wish or fire |
 | `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, until the next one calls |
 
-A friend can say "Sakura, forget me" (no newspaper, no promise, no word, no gnome with a note, no excuse in the museum, no moment in the jar, no name on the island, no open board, nothing that they like) or "forget my promise". `/friend @friend forget:True` does the same for them and deletes title and facts too.
+A friend can say "Sakura, forget me" (no newspaper, no promise, no word, no gnome with a note, no excuse in the museum, no moment in the jar, no name on the island or in the list of firsts, no open board, nothing that they like) or "forget my promise". `/friend @friend forget:True` does the same for them and deletes title and facts too.
 
 The files stay small: a year with 40 busy servers makes about two megabytes. Each is written whole or not at all, so a power cut leaves the last good one.
 

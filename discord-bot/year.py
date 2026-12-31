@@ -43,6 +43,10 @@ def nth(day: int) -> str:
     return f"{day}{'th' if day in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(day % 10, 'th')}"
 
 
+ALMOST = re.compile(r"\W*(?:(?:haha\w*|omg|wow|only|just|still|it is|it'?s|we have) )*(?:(?:\d{1,2}|an?|one|two|three|four|five|ten|fifteen|twenty|thirty)(?: more)? (?:minutes?|mins?|seconds?)(?: more| left| to go| (?:to|until|till) (?:midnight|the new year|\d{4}))?|(?:almost|nearly) (?:midnight|time|there|the new year|new year|\d{4}))\W*", re.I)
+SOON = ("I have put on my good petals. Has everybody got something to clink with?", "I am holding my breath. That is easier for me than for you.", "Quick, forgive somebody. It still counts for the old year.")
+
+
 def phase(today: date) -> str:
     return "last" if (today.month, today.day) == (12, 31) else "first" if today.month == 1 and today.day <= 7 else ""
 

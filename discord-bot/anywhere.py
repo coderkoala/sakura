@@ -526,7 +526,7 @@ class Anywhere:
         if forget:
             self.bot.post.leave(who.id)
             self.bot.leave_games(who.id)
-            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards, their moments in the jar, their names on the island, what they like and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards, their moments in the jar, their names on the island and in the list of firsts, what they like and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"

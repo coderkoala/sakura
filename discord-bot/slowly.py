@@ -1,5 +1,6 @@
-"""What grows over weeks: the jar of good moments and the island. The part that knows Discord."""
+"""What grows over weeks: the jar of good moments, the island and the firsts of the year. The part that knows Discord."""
 
+import logging
 import re
 import time
 from datetime import datetime
@@ -8,6 +9,7 @@ from typing import Any
 import discord
 
 import feelings
+import firsts
 import guard
 import island
 import jar
@@ -15,6 +17,8 @@ import museum
 import play
 import voice
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, for_friends, whisper
+
+log = logging.getLogger("bot")
 
 
 class Slowly:
@@ -77,6 +81,33 @@ class Slowly:
             words, view = self.anywhere.together.island_page(place)
             await message.channel.send(words, view=view, allowed_mentions=NOBODY)
         return True
+
+    async def about_the_firsts(self, message: discord.Message) -> bool:
+        """ "Sakura, the firsts of the year"."""
+        if not firsts.ASKED.fullmatch(self.without_me(message.content)):
+            return False
+        place = getattr(message.guild, "id", 0)
+        await self.reply(message, self.firsts.show(place, datetime.now().date(), discord.utils.escape_markdown) if place else "The list of firsts belongs to a server, where several of you can be first. Ask me there. 📜", allowed_mentions=NOBODY)
+        return True
+
+    def a_first(self, message: discord.Message, talk: bool) -> str:
+        """Which first of the year this is, if any. Nobody stands in the list who wants to be left out of the newspaper."""
+        place, said = getattr(message.guild, "id", 0), self.without_me(message.content)
+        if not place or self.post.out(message.author.id) or not (kind := self.firsts.fits(place, said, talk, datetime.now().date())):
+            return ""
+        return "" if self.is_no_time_for_games(message, said) else kind
+
+    async def note_a_first(self, message: discord.Message, talk: bool) -> None:
+        """After her answer. One small line, and none where they want no tips."""
+        if not (kind := self.a_first(message, talk)) or not await self.is_for_me(message):
+            return
+        place, name = message.guild.id, guard.name(message.author.display_name)
+        try:
+            line = self.firsts.note(place, kind, message.author.id, name, datetime.now().date())
+            if not self.hints.at(place)["off"]:
+                await message.channel.send(line, allowed_mentions=NOBODY)
+        except (OSError, discord.HTTPException) as exc:  # she has answered, and that is what counts
+            log.warning("No first: %s", exc)
 
 
 class Paths:
